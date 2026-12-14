@@ -23,7 +23,7 @@ public final class CarDialog extends DialogFragment {
     private TextView mesh, texture, status;
     private Switch enabled;
     private Button objButton, pngButton;
-    private boolean busy;
+    private boolean busy, updating;
 
     public static void bind(View row) {
         row.setOnClickListener(v -> {
@@ -78,6 +78,7 @@ public final class CarDialog extends DialogFragment {
         text(body).setText("Use a UV-mapped OBJ with Z up and the front facing +Y. A replacement PNG must match its UV layout.");
         update();
         enabled.setOnCheckedChangeListener((v, on) -> {
+            if (updating) return;
             p.edit().putBoolean("enabled", on).apply();
             refresh();
         });
@@ -128,13 +129,16 @@ public final class CarDialog extends DialogFragment {
     private void update() {
         Context c = getActivity();
         SharedPreferences p = prefs(c);
-        boolean ready = ready(c);
+        boolean hasModel = available(c, MODEL), hasTexture = available(c, TEXTURE);
+        boolean ready = hasModel && hasTexture;
+        updating = true;
         enabled.setChecked(ready && p.getBoolean("enabled", false));
+        updating = false;
         enabled.setEnabled(ready && !busy);
         objButton.setEnabled(!busy);
         pngButton.setEnabled(!busy);
-        mesh.setText(asset(c, MODEL).isFile() ? p.getString("objLabel", "Model") : "No model selected");
-        texture.setText(asset(c, TEXTURE).isFile() ? p.getString("pngLabel", "Texture") : "No texture selected");
+        mesh.setText(hasModel ? p.getString("objLabel", "Model") : "No model selected");
+        texture.setText(hasTexture ? p.getString("pngLabel", "Texture") : "No texture selected");
         status.setText(busy ? "Importing…" : ready ? "Switch off to use your Waze selection." : "Choose both files to enable the override.");
     }
 
@@ -184,7 +188,8 @@ public final class CarDialog extends DialogFragment {
                 data.write(buf, 0, n);
             }
         }
-        File dir = directory(c);
+        CarFiles assets = files(c);
+        File dir = assets.storage;
         if (!dir.isDirectory() && !dir.mkdirs()) throw new IOException("Cannot create car directory");
         String id = "pc_" + UUID.randomUUID().toString().replace("-", "");
         File file = new File(dir, id + (model ? "_model.obj" : "_texture_normal.png"));
@@ -195,6 +200,7 @@ public final class CarDialog extends DialogFragment {
                 else png(data.toByteArray(), out);
                 out.getFD().sync();
             }
+            assets.prepare(file.getName());
             SharedPreferences p = prefs(c);
             String old = p.getString(type, "");
             String previous = p.getString(type+"Previous", "");
@@ -202,10 +208,9 @@ public final class CarDialog extends DialogFragment {
             saved = p.edit().putString(type, file.getName()).putString(type+"Label", label)
                     .putString(type+"Previous", old).commit();
             if (!saved) throw new IOException("Could not save car preferences");
-            if (previous.matches("pc_[a-f0-9]{32}_(model\\.obj|texture_normal\\.png)"))
-                new File(dir, previous).delete();
+            assets.remove(previous);
         } finally {
-            if (!saved) file.delete();
+            if (!saved) assets.remove(file.getName());
         }
     }
 

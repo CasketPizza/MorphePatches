@@ -6,6 +6,7 @@ import com.waze.copilot.data.ab;
 import com.waze.jni.protos.copilot.data.CarRenderingInfo;
 import com.waze.jni.protos.copilot.data.LightingRenderingInfo;
 import java.io.File;
+import java.io.IOException;
 
 public final class Render {
     static final String MODEL = "obj", TEXTURE = "png";
@@ -21,16 +22,13 @@ public final class Render {
         return context.getSharedPreferences("local.privatecar.v1", Context.MODE_PRIVATE);
     }
 
-    static File directory(Context context) {
-        return new File(context.getFilesDir().getParentFile(), "waze/skins/default/cars");
+    static CarFiles files(Context context) {
+        return new CarFiles(new File(context.getNoBackupFilesDir(), "local.privatecar"),
+                new File(context.getFilesDir().getParentFile(), "waze/skins/default/cars"));
     }
 
-    static File asset(Context context, String type) {
-        return new File(directory(context), prefs(context).getString(type, ""));
-    }
-
-    static boolean ready(Context c) {
-        return asset(c, MODEL).isFile() && asset(c, TEXTURE).isFile();
+    static boolean available(Context context, String type) {
+        return files(context).available(prefs(context).getString(type, ""));
     }
 
     static String percent(SharedPreferences p) {
@@ -50,11 +48,15 @@ public final class Render {
 
     private static CarRenderingInfo current() {
         try {
-            if (app == null || !ready(app)) return original;
+            if (app == null) return original;
             SharedPreferences p = prefs(app);
-            if (!p.getBoolean("enabled", false)) return original;
             String obj = p.getString(MODEL, "");
             String png = p.getString(TEXTURE, "");
+            CarFiles assets = files(app);
+            if (assets.available(obj)) assets.prepare(obj);
+            if (assets.available(png)) assets.prepare(png);
+            if (!p.getBoolean("enabled", false) ||
+                    !assets.available(obj) || !assets.available(png)) return original;
             String texture = "cars/" + png.substring(0, png.length() - 4);
             float scale = CarSize.scale(percent(p));
             if (!Float.isFinite(scale)) scale = 2.5f;
@@ -66,7 +68,7 @@ public final class Render {
                     .setNormalTextureFilePath(texture).setShareTextureFilePath(texture)
                     .setTaxiTextureFilePath(texture).setScale(scale)
                     .setLightingInfo(light).build();
-        } catch (RuntimeException | LinkageError failure) {
+        } catch (IOException | RuntimeException | LinkageError failure) {
             return original;
         }
     }
