@@ -1,6 +1,6 @@
 # CasketPizza Patches
 
-Two independently selectable patches for Waze **5.27.0.1 (1030748)**. Start with the original APKM and apply either or both in one Morphe operation.
+Start with the original Waze **5.27.0.1 (1030748)** APKM. Apply either or both of the voice and car patches. Open **Customization** in Waze's side menu for shortcuts to the installed controls, or use the original settings pages below.
 
 ## Use the system voice for navigation
 
@@ -11,6 +11,10 @@ This is a modified version of the [Dutch project’s Waze patch](https://gitlab.
 ## Override car icon
 
 Open **Settings → Map display → Override car icon**. Choose a UV-mapped OBJ and its PNG texture, turn on **Use custom car**, and adjust **Car size (%)**. Export the model with Z up and the nose pointing toward +Y.
+
+## Change app name and icon
+
+In Morphe, choose a bundled launcher design or select **Custom launcher PNG** to override it. Use a square PNG (432 × 432 recommended, up to 2048 × 2048 and 8 MiB). Keep important details in the center 60% for adaptive masks. Transparent areas use a white adaptive background. Repatch to change the launcher icon.
 
 Build with `gradlew.bat :patches:buildAndroid` and load the `.mpp` from `patches/build/libs` in Morphe Manager.
 

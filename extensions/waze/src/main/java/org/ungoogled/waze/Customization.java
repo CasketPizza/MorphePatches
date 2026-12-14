@@ -943,6 +943,9 @@ public final class Customization {
     }
 
     /** A full-screen panel over Waze, in its day or night colours. */
+    // Filled by the car patch, which owns the optional CarDialog class.
+    public static void bindCar(View row) {}
+
     static void show(Activity a) {
         boolean night = (a.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
                 == Configuration.UI_MODE_NIGHT_YES;
@@ -982,9 +985,24 @@ public final class Customization {
         if (list.isEmpty()) {
             body.addView(row(a, "Nothing to switch", "No patch with a switch was applied to this Waze.", null, text, sub));
         }
+        if (list.remove("systemVoice")) {
+            Switch voice = new Switch(a);
+            WazeVoicePrompts.bindVoiceSwitch(voice);
+            body.addView(row(a, "System text-to-speech", null, voice, text, sub));
+            View editor = row(a, "Edit announcements and sounds", "Choose speech, recordings or custom audio", null, text, sub);
+            WazeVoicePrompts.bindSettingsRow(editor);
+            body.addView(editor);
+        }
+        if (list.remove("customCar")) {
+            View car = row(a, "Override car icon", "Choose a model, texture and size", null, text, sub);
+            bindCar(car);
+            body.addView(car);
+        }
         for (String key : list) {
             String[] label = LABELS.get(key);
             Switch s = new Switch(a);
+            s.setThumbTintList(WazePromptEditor.controlTint(a));
+            s.setTrackTintList(WazePromptEditor.trackTint(a));
             s.setChecked(on(key));
             s.setOnCheckedChangeListener((CompoundButton b, boolean isOn) -> set(key, isOn));
             body.addView(row(a, label != null ? label[0] : key, label != null ? label[1] : null, s, text, sub));
@@ -1073,6 +1091,7 @@ public final class Customization {
             });
         } else {
             EditText input = new EditText(a);
+            input.setBackgroundTintList(WazePromptEditor.controlTint(a));
             if (label.hex) {
                 input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS | InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS);
                 input.setText(String.valueOf(value).toUpperCase(Locale.ROOT));
@@ -1129,12 +1148,7 @@ public final class Customization {
         });
         AlertDialog dialog = b.create();
         dialog.show();
-        // Waze's theme leaves dialog buttons white on white: Google's blue, as Waze's own dialogs use.
-        int accent = night ? 0xFF8AB4F8 : 0xFF1A73E8;
-        for (int which : new int[]{AlertDialog.BUTTON_POSITIVE, AlertDialog.BUTTON_NEGATIVE, AlertDialog.BUTTON_NEUTRAL}) {
-            android.widget.Button button = dialog.getButton(which);
-            if (button != null) button.setTextColor(accent);
-        }
+        WazePromptEditor.tintActions(dialog);
     }
 
     private static View row(Context c, String title, String summary, Switch s, int text, int sub) {

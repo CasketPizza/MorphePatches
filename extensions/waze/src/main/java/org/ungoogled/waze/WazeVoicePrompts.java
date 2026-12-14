@@ -212,15 +212,19 @@ public final class WazeVoicePrompts {
                 Gravity.END | Gravity.CENTER_VERTICAL);
         layout.setMarginEnd((int) (16 * row.getResources().getDisplayMetrics().density));
         toggle.setLayoutParams(layout);
-        toggle.setThumbTintList(WazePromptEditor.controlTint(row.getContext()));
-        toggle.setTrackTintList(WazePromptEditor.trackTint(row.getContext()));
+        bindVoiceSwitch(toggle);
+        row.setOnClickListener(view -> toggle.toggle());
+        return toggle;
+    }
+
+    static void bindVoiceSwitch(Switch toggle) {
+        toggle.setThumbTintList(WazePromptEditor.controlTint(toggle.getContext()));
+        toggle.setTrackTintList(WazePromptEditor.trackTint(toggle.getContext()));
         toggle.setChecked(isEnabled());
         toggle.setOnCheckedChangeListener((button, enabled) -> {
             SharedPreferences prefs = preferences;
             if (prefs != null) prefs.edit().putBoolean(ENABLED, enabled).apply();
         });
-        row.setOnClickListener(view -> toggle.toggle());
-        return toggle;
     }
 
     /** The patch binds these calls to the supported Waze build. */
