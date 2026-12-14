@@ -12,6 +12,10 @@ This is a modified version of the [Dutch project’s Waze patch](https://gitlab.
 
 Open **Settings → Map display → Override car icon**. Choose a UV-mapped OBJ and its PNG texture, turn on **Use custom car**, and adjust **Car size (%)**. Export the model with Z up and the nose pointing toward +Y.
 
+## All moods
+
+**Remember my mood** is on by default with **All moods**. Picking another mood updates the saved choice. Turn it off under **Customization → All moods** to clear the saved choice and let Waze manage your mood. The preference is local to this installation.
+
 ## Change app name and icon
 
 In Morphe, choose a bundled launcher design or select **Custom launcher PNG** to override it. Use a square PNG (432 × 432 recommended, up to 2048 × 2048 and 8 MiB). Keep important details in the center 60% for adaptive masks. Transparent areas use a white adaptive background. Repatch to change the launcher icon.
@@ -21,7 +25,7 @@ Build with `gradlew.bat :patches:buildAndroid` and load the `.mpp` from `patches
 ## 🩹 Patches list
 
 <!-- PATCHES_START -->
-> **[v1.2.0](https://github.com/CasketPizza/MorphePatches/releases/tag/v1.2.0)**&nbsp;&nbsp;&middot;&nbsp;&nbsp;`main`&nbsp;&nbsp;&middot;&nbsp;&nbsp;**173 patches** across **12 apps**&nbsp;&nbsp;&middot;&nbsp;&nbsp;[Full details](PATCHES.md)
+> **[v1.3.0](https://github.com/CasketPizza/MorphePatches/releases/tag/v1.3.0)**&nbsp;&nbsp;&middot;&nbsp;&nbsp;`main`&nbsp;&nbsp;&middot;&nbsp;&nbsp;**173 patches** across **12 apps**&nbsp;&nbsp;&middot;&nbsp;&nbsp;[Full details](PATCHES.md)
 
 | # | App | Patches | Version | Package |
 |---|---|---|---|---|

@@ -1,3 +1,9 @@
+## [1.3.0](https://github.com/CasketPizza/MorphePatches/compare/v1.2.0...v1.3.0) (2026-12-14)
+
+### ✨ New Features
+
+* **waze:** remember the selected mood across launches and profile refreshes ([39c1bc8](https://github.com/CasketPizza/MorphePatches/commit/39c1bc80998bd2cc869ed90c2150cc05a00327bf))
+
 ## [1.2.0](https://github.com/CasketPizza/MorphePatches/compare/v1.1.1...v1.2.0) (2026-12-14)
 
 ### ✨ New Features
