@@ -1,3 +1,9 @@
+## [1.2.0](https://github.com/CasketPizza/MorphePatches/compare/v1.1.1...v1.2.0) (2026-12-14)
+
+### ✨ New Features
+
+* **waze:** add voice and car settings to Customization, grey controls and pink or custom PNG launcher icons ([c986c9d](https://github.com/CasketPizza/MorphePatches/commit/c986c9d6ed06208a88fe5ceaeee512e0c65d77ac))
+
 ## [1.1.1](https://github.com/CasketPizza/MorphePatches/compare/v1.1.0...v1.1.1) (2026-12-14)
 
 ### 🐛 Bug Fixes

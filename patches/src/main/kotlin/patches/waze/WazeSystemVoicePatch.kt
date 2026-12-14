@@ -61,10 +61,11 @@ val wazeSystemVoicePatch = bytecodePatch(
     default = false,
 ) {
     compatibleWith(COMPATIBILITY_WAZE_SYSTEM_VOICE)
-    extendWith("extensions/waze.mpe")
+    dependsOn(wazeCustomizationPatch)
     extendWith { voiceEditorRowDex() }
 
     execute {
+        declareWazeToggle("systemVoice")
         WazeApplicationCreateFingerprint.method.addInstruction(
             0,
             "invoke-static/range {p0 .. p0}, $WAZE_VOICE_PROMPTS->init(Landroid/content/Context;)V",

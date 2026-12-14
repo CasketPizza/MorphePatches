@@ -14,6 +14,7 @@ import java.util.UUID;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ExecutorService;
 import static local.privatecar.Render.*;
+import static org.ungoogled.waze.WazePromptEditor.*;
 
 @SuppressWarnings("deprecation")
 public final class CarDialog extends DialogFragment {
@@ -53,6 +54,8 @@ public final class CarDialog extends DialogFragment {
         body.setPadding(pad, pad/2, pad, 0);
         SharedPreferences p = prefs(c);
         enabled = new Switch(c);
+        enabled.setThumbTintList(controlTint(c));
+        enabled.setTrackTintList(trackTint(c));
         enabled.setText("Use custom car");
         enabled.setTextSize(17);
         enabled.setMinHeight(pad*5/2);
@@ -66,6 +69,7 @@ public final class CarDialog extends DialogFragment {
         label.setPadding(0, pad, 0, 0);
         label.setText("Car size (%)");
         EditText size = new EditText(c);
+        size.setBackgroundTintList(controlTint(c));
         size.setId(View.generateViewId());
         label.setLabelFor(size.getId());
         size.setSingleLine();
@@ -85,7 +89,7 @@ public final class CarDialog extends DialogFragment {
         ScrollView scroll = new ScrollView(c);
         scroll.addView(body);
         AlertDialog dialog = builder.setTitle("Override car icon").setView(scroll).setPositiveButton("Done", null).create();
-        dialog.setOnShowListener(ignored -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+        View.OnClickListener save = v -> {
             String value = size.getText().toString().trim().replace(',', '.');
             if (!Float.isFinite(CarSize.scale(value))) {
                 size.requestFocus();
@@ -97,7 +101,11 @@ public final class CarDialog extends DialogFragment {
                 if (enabled.isChecked()) refresh();
             }
             dismiss();
-        }));
+        };
+        dialog.setOnShowListener(ignored -> {
+            tintActions(dialog);
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(save);
+        });
         size.setOnEditorActionListener((v, action, event) -> {
             if (action != android.view.inputmethod.EditorInfo.IME_ACTION_DONE) return false;
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
@@ -114,6 +122,8 @@ public final class CarDialog extends DialogFragment {
 
     private Button picker(LinearLayout body, String title, int code) {
         Button button = new Button(body.getContext());
+        button.setTextColor(controlTint(body.getContext()));
+        button.setBackgroundTintList(trackTint(body.getContext()));
         button.setText(title);
         button.setAllCaps(false);
         button.setOnClickListener(v -> {

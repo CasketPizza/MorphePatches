@@ -445,7 +445,7 @@ public final class WazePromptEditor {
         Toast.makeText(activity, message, Toast.LENGTH_SHORT).show();
     }
 
-    static void tintActions(AlertDialog dialog) {
+    public static void tintActions(AlertDialog dialog) {
         for (int action : new int[]{AlertDialog.BUTTON_POSITIVE, AlertDialog.BUTTON_NEGATIVE, AlertDialog.BUTTON_NEUTRAL}) {
             Button button = dialog.getButton(action);
             if (button == null) continue;
@@ -454,11 +454,11 @@ public final class WazePromptEditor {
         }
     }
 
-    static ColorStateList controlTint(Context context) {
+    public static ColorStateList controlTint(Context context) {
         return neutralTint(context, 0xffe5e5e5, 0xff424242, 0xff9e9e9e, 0xff696969);
     }
 
-    static ColorStateList trackTint(Context context) {
+    public static ColorStateList trackTint(Context context) {
         return neutralTint(context, 0xff666666, 0xffbdbdbd, 0xff484848, 0xffdddddd);
     }
 

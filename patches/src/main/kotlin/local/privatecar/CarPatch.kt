@@ -10,6 +10,9 @@ import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
 import com.android.tools.smali.dexlib2.immutable.*
 import com.android.tools.smali.dexlib2.writer.io.MemoryDataStore
 import com.android.tools.smali.dexlib2.writer.pool.DexPool
+import patches.waze.WAZE_CUSTOMIZATION
+import patches.waze.declareWazeToggle
+import patches.waze.wazeCustomizationPatch
 
 private const val ROW = "Llocal/privatecar/OverrideRow;"
 private const val BASE = "Lcom/waze/settings/tree/d/i;"
@@ -42,9 +45,14 @@ val privateCarPatch = bytecodePatch(
     compatibleWith(Compatibility(name = "Waze", packageName = "com.waze",
         apkFileType = ApkFileType.APKM, appIconColor = 0x33CCFF,
         targets = listOf(AppTarget(version = "5.27.0.1", minSdk = 32))))
+    dependsOn(wazeCustomizationPatch)
     extendWith("extensions/privatecar.mpe")
     extendWith { rowDex() }
     execute {
+        declareWazeToggle("customCar")
+        // Only link the optional car extension when this patch was selected.
+        mutableClassDefBy(WAZE_CUSTOMIZATION).methods.single { it.name == "bindCar" }
+            .addInstructions(0, "invoke-static/range {p0 .. p0}, $UI->bind(Landroid/view/View;)V")
         // v5 holds the assembled page. Car icon is slot 5, before On the map.
         MapDisplay.method.apply {
             addInstructions(anchor("map_display"), """
