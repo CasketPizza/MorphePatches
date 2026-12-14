@@ -1,3 +1,9 @@
+## [1.1.1](https://github.com/CasketPizza/MorphePatches/compare/v1.1.0...v1.1.1) (2026-12-14)
+
+### 🐛 Bug Fixes
+
+* **waze:** keep custom car models and textures across restarts ([af8b610](https://github.com/CasketPizza/MorphePatches/commit/af8b610b44e97a7a02cdd0a0749fb45aad14ba25))
+
 ## [1.1.0](https://github.com/CasketPizza/MorphePatches/compare/v1.0.0...v1.1.0) (2026-12-14)
 
 ### ✨ New Features
