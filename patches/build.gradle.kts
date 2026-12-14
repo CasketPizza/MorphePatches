@@ -10,17 +10,25 @@ plugins {
     alias(libs.plugins.animalsniffer)
 }
 
-group = "app.template"
+group = "io.github.casketpizza"
+
+tasks.named<org.gradle.language.jvm.tasks.ProcessResources>("processResources") {
+    dependsOn(":extensions:waze:stripReleaseDebugSymbols")
+    from(project(":extensions:waze").layout.buildDirectory.dir(
+        "intermediates/stripped_native_libs/release/stripReleaseDebugSymbols/out/lib")) {
+        into("waze/native")
+        include("arm64-v8a/libwaze_tile_cameras.so", "arm64-v8a/libshadowhook.so", "arm64-v8a/libshadowhook_nothing.so")
+    }
+}
 
 patches {
-    // TODO: Update this section with your project details.
     about {
-        name = "UserXYZ Patches"
-        description = "Patches for apps I like"
-        source = "git@github.com:UserXYZ/morphe-patches.git"
-        author = "Awesome dev"
-        contact = "na"
-        website = "na"
+        name = "CasketPizza Patches"
+        description = "Custom Waze navigation speech and car models"
+        source = "https://github.com/CasketPizza/MorphePatches"
+        author = "CasketPizza"
+        contact = "https://github.com/CasketPizza/MorphePatches/issues"
+        website = "https://github.com/CasketPizza/MorphePatches"
         license = "GPLv3"
     }
 }

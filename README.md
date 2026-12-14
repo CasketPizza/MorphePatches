@@ -1,94 +1,38 @@
-# 👋🧩 Morphe Patches template
+# CasketPizza Patches
 
-Template repository for Morphe Patches.
+Two independently selectable patches for Waze **5.27.0.1 (1030748)**. Start with the original APKM and apply either or both in one Morphe operation.
 
-## ❓ About
+## Use the system voice for navigation
 
-Patches for apps I like.
+Open **Settings → Voice & sound** and turn on **System text-to-speech**. Use **Edit announcements and sounds** to preview prompts and choose preset speech, custom text or audio files.
 
-<!-- TODO: Update this about section with a brief introduction/summary about this repo and what it offers. -->
+This is a modified version of the [Dutch project’s Waze patch](https://gitlab.com/johninnld/nl-morphe-patches). See [source revision and license](attribution/989f6e3dff1e). Do not enable a second system TTS patch alongside it.
 
-### How to use these patches
+## Override car icon
 
-Click the button below, or manually add this repo url to Morphe Manager: https://github.com/xyz-user/xyz-patches
+Open **Settings → Map display → Override car icon**. Choose a UV-mapped OBJ and its PNG texture, turn on **Use custom car**, and adjust **Car size (%)**. Export the model with Z up and the nose pointing toward +Y.
 
-<a href="https://morphe.software/add-source?github=xyz-user/xyz-patches">
-  <img src=".github/assets/add-to-morphe.svg" alt="Add to Morphe" height="48">
-</a>
+Build with `gradlew.bat :patches:buildAndroid` and load the `.mpp` from `patches/build/libs` in Morphe Manager.
 
 ## 🩹 Patches list
 
 <!-- PATCHES_START -->
+> **[v1.0.0](https://github.com/CasketPizza/MorphePatches/releases/tag/v1.0.0)**&nbsp;&nbsp;&middot;&nbsp;&nbsp;`main`&nbsp;&nbsp;&middot;&nbsp;&nbsp;**173 patches** across **12 apps**&nbsp;&nbsp;&middot;&nbsp;&nbsp;[Full details](PATCHES.md)
 
-<!-- Do not modify this section by hand. The patch list is generated when release.yml creates a new release.
-     
-     This section shows one row for each app. The details of each patch are in PATCHES.md,
-     which is generated at the same time.
-
-     If you wish to manually keep this list updated then remove the PATCHES_START and PATCHES_END 
-     comment blocks entirely. -->
-
-#### A list of your patches will automatically be shown here after your first patches release is created.
-
-&nbsp;
-
-## 🚀 Getting development started
-
-To start using this template, follow these steps:
-
-1. [Setup](https://github.com/MorpheApp/morphe-documentation/blob/main/docs/morphe-development/README.md) your development environment including adding a GitHub PAT as described [here](https://github.com/MorpheApp/morphe-patcher/blob/main/docs/2_1_setup.md#-prepare-the-environment).
-2. [Create a new repository using this template](https://github.com/new?template_name=morphe-patches-template&template_owner=MorpheApp). Select create a new repository, and **enable 'Include all branches'** 
-3. Enable "Allow GitHub Actions to create and approve pull requests" in your repo Settings > Actions > General > Workflow permissions
-4. Update the [build.gradle.kts](patches/build.gradle.kts) file (Specifically, the 
-   [group of the project](patches/build.gradle.kts#L1), and the [About](patches/build.gradle.kts#L6-L11))
-5. Update the [README.md](README.md) file to be specific of your repo, and update the links in the [issue templates](.github/ISSUE_TEMPLATE).
-6. Choose a name for your patches project. Keep in mind you must use a name that does not 
-   imply authorship by the Morphe open source project. If unsure, then simply name these
-   patches after yourself ("UserXYZ Morphe patches"). See the [NOTICE](NOTICE) for details. 
-7. (Optional): Add `patches-bundle.png` to the project if you want a custom icon to show in
-   Morphe Manager instead of your GitHub profile avatar.
-8. (Optional): Set `INCLUDE_APP_ICONS = True` in [generate_patches_readme.py](.github/scripts/generate_patches_readme.py) to show app icons in the generated patches list.
-9. (Optional): Sign your releases, so Morphe Manager refuses a release that was changed or swapped after you published it:
-   1. Run `./gradlew generateSigningKey`. It creates `morphe-signing.pub` and `morphe-signing.key`.
-   2. Commit `morphe-signing.pub`. Never commit `morphe-signing.key`, it is already ignored by git.
-   3. Add the content of `morphe-signing.key` as the `MORPHE_SIGNING_KEY` secret in your repo
-      Settings > Secrets and variables > Actions, then keep a backup of it somewhere safe and delete the file.
-
-   Every release is signed from then on. If you lose the key or it leaks, create a new one the same way;
-   users then have to confirm the new key in Morphe Manager before they get your next release.
-
-🎉 You are now ready to start creating patches!
-
-## 🧑‍💻 Dev usage
-
-To develop and release your Patches using this template:
-
-- **Make all changes to the `dev` branch.**
-- For local development work build your patches using the gradle task `./gradlew buildAndroid` to generate the mpp file found in `patches/build/libs/patches-*.mpp`. Apply your patches locally using Morphe Desktop tool like any other patch bundle.
-- Always use [Semantic commit](https://kapeli.com/cheat_sheets/Semantic_Commits.docset/Contents/Resources/Documents/index) messages for commits. To keep it simple use only 3 commit message types: 
-  - `feat: Added a new feature`
-  - `fix: Some problem now fixed`
-  - `chore: Random change you do not want in the user facing changelog`
-- Commits of `fix:` and `feat:` will automatically generate new pre-releases and `chore:` will not create a new release.
-- Users can apply your dev branch releases by enabling `pre-release` in Morphe Manager patch sources.
-- When your dev branch is ready, and you want a stable release, merge dev branch to main (do not squash, and only merge).
-- **Always use semantic release (release.yml)**. Do not manually upload or create releases by hand
-  because many files must be updated and release.yml handles everything.
-
-## 🤓 Tips
-- See the [patcher documentation](https://github.com/MorpheApp/morphe-patcher/blob/main/docs/1_patcher_intro.md) for more examples of creating patches and fingerprints.
-- Do not use AI to create new release scripts. The `release.yml` here already handles everything.
-  If you need something custom with your releases then modify the existing `release.yml`
-  and `.releaserc` instead of writing everything new from scratch.
-- Do not manually edit or manually commit any generated files such as: `patches-list.json`,
-  `patches-bundle.json`, `PATCHES.md`, `CHANGELOG.md`.  These files will be automatically updated by `release.yml`.
-- Do not force push any semantic release commits as that will break all future releases.
-  If you need to fix a broken release, it's always easiest to create a new release instead of 
-  fixing an existing release.
-
-
-<!-- The patches end tag is intentionally placed here so the first release will clean up 
-     this readme of all developer instructions above. -->
+| # | App | Patches | Version | Package |
+|---|---|---|---|---|
+| 1 | [**AliExpress**](PATCHES.md#aliexpress-comalibabaaliexpresshd) | 10 | `8.180.0`, `8.180.1` | [`com.alibaba.aliexpresshd`](https://play.google.com/store/apps/details?id=com.alibaba.aliexpresshd) |
+| 2 | [**Deezer**](PATCHES.md#deezer-deezerandroidapp) | 13 | `9.0.27.3` | [`deezer.android.app`](https://play.google.com/store/apps/details?id=deezer.android.app) |
+| 3 | [**EasyPark**](PATCHES.md#easypark-neteasyparkandroid) | 1 | `26.40.1` | [`net.easypark.android`](https://play.google.com/store/apps/details?id=net.easypark.android) |
+| 4 | [**EasyPark NL**](PATCHES.md#easypark-nl-comparkmobile) | 1 | `26.42.4` | [`com.parkmobile`](https://play.google.com/store/apps/details?id=com.parkmobile) |
+| 5 | [**Gboard**](PATCHES.md#gboard-comgoogleandroidinputmethodlatin) | 40 | `18.8.0.1022711984-beta-arm64-v8a`, `18.8.0.1022711984-beta-armeabi-v7a` | [`com.google.android.inputmethod.latin`](https://play.google.com/store/apps/details?id=com.google.android.inputmethod.latin) |
+| 6 | [**Google Maps**](PATCHES.md#google-maps-comgoogleandroidappsmaps) | 33 | `26.44.06.1006895251`, `26.47.00.1022347503` | [`com.google.android.apps.maps`](https://play.google.com/store/apps/details?id=com.google.android.apps.maps) |
+| 7 | [**Home Assistant**](PATCHES.md#home-assistant-iohomeassistantcompanionandroid) | 2 | `2026.10.1-full` | [`io.homeassistant.companion.android`](https://play.google.com/store/apps/details?id=io.homeassistant.companion.android) |
+| 8 | [**Reolink**](PATCHES.md#reolink-commcureolink) | 6 | `4.64.3.20261023` | [`com.mcu.reolink`](https://play.google.com/store/apps/details?id=com.mcu.reolink) |
+| 9 | [**SoundCloud**](PATCHES.md#soundcloud-comsoundcloudandroid) | 5 | `2026.11.02-release` | [`com.soundcloud.android`](https://play.google.com/store/apps/details?id=com.soundcloud.android) |
+| 10 | [**Spotify**](PATCHES.md#spotify-comspotifymusic) | 19 | `9.1.94.1929` | [`com.spotify.music`](https://play.google.com/store/apps/details?id=com.spotify.music) |
+| 11 | [**Tuya Smart Life**](PATCHES.md#tuya-smart-life-comtuyasmart) | 1 | `7.12.6` | [`com.tuya.smart`](https://play.google.com/store/apps/details?id=com.tuya.smart) |
+| 12 | [**Waze**](PATCHES.md#waze-comwaze) | 42 | `5.26.90.901`, `5.27.0.1` | [`com.waze`](https://play.google.com/store/apps/details?id=com.waze) |
 <!-- PATCHES_END -->
 
 ### 🛠️ Building locally
