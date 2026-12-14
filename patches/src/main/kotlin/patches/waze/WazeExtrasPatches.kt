@@ -125,7 +125,7 @@ private object CanSetMoodFingerprint : Fingerprint(
 @Suppress("unused")
 val wazeAllMoodsPatch = bytecodePatch(
     name = "All moods",
-    description = "Unlocks every mood, beta ones too.",
+    description = "Unlocks all moods, including beta moods, and remembers your selection across launches. You can turn off Remember my mood in Customization.",
     default = false,
 ) {
     compatibleWith(COMPATIBILITY_WAZE)
@@ -133,6 +133,7 @@ val wazeAllMoodsPatch = bytecodePatch(
 
     execute {
         keepWazeConfig("allMoods", "CONFIG_VALUE_MOODS_BETA_ENABLED", true)
+        installMoodMemory()
         // Every mood may be set while All moods is switched on; Waze's own check otherwise.
         CanSetMoodFingerprint.method.apply {
             addInstructionsWithLabels(

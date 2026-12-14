@@ -376,6 +376,41 @@ public final class Customization {
         return c == null ? null : c.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
     }
 
+    // All moods opts in by default. Only the native profile callback or an
+    // explicit picker tap can seed the pin, never Waze's pre-init placeholder.
+    private static final String REMEMBER_MOOD = "rememberMood";
+    private static final String MOOD_PIN = "rememberedMood";
+    private static final MoodMemory moodMemory = new MoodMemory();
+
+    private static boolean remembering(SharedPreferences p) {
+        return p != null && p.getBoolean("allMoods", true) && p.getBoolean(REMEMBER_MOOD, true);
+    }
+
+    public static boolean hasRememberedMood() {
+        SharedPreferences p = prefs();
+        return remembering(p) && !p.getString(MOOD_PIN, "").isEmpty();
+    }
+
+    public static void moodPicked(String name) {
+        if (name == null || name.isEmpty()) return;
+        moodMemory.picked(name);
+        SharedPreferences p = prefs();
+        if (remembering(p))
+            p.edit().putString(MOOD_PIN, name).apply();
+    }
+
+    public static String moodForRefresh(String incoming) {
+        SharedPreferences p = prefs();
+        String pin = remembering(p) ? p.getString(MOOD_PIN, "") : null;
+        if ("".equals(pin) && incoming != null && !incoming.isEmpty())
+            p.edit().putString(MOOD_PIN, incoming).apply();
+        return moodMemory.refresh(incoming, pin);
+    }
+
+    public static boolean submitMoodRestore() {
+        return moodMemory.shouldSubmit(android.os.SystemClock.elapsedRealtime());
+    }
+
     /** Features that go online or draw over Waze: off until switched on. */
     private static final Set<String> STARTS_OFF = new java.util.HashSet<>(java.util.Arrays.asList("zoneBar", "flockCameras", "speedCameras"));
 
@@ -1006,6 +1041,28 @@ public final class Customization {
             s.setChecked(on(key));
             s.setOnCheckedChangeListener((CompoundButton b, boolean isOn) -> set(key, isOn));
             body.addView(row(a, label != null ? label[0] : key, label != null ? label[1] : null, s, text, sub));
+            if ("allMoods".equals(key)) {
+                SharedPreferences p = prefs();
+                Switch remember = new Switch(a);
+                remember.setThumbTintList(WazePromptEditor.controlTint(a));
+                remember.setTrackTintList(WazePromptEditor.trackTint(a));
+                remember.setChecked(p.getBoolean(REMEMBER_MOOD, true));
+                remember.setOnCheckedChangeListener((button, checked) -> {
+                    SharedPreferences.Editor edit = p.edit().putBoolean(REMEMBER_MOOD, checked);
+                    if (checked) edit.putString(MOOD_PIN, moodMemory.displayed());
+                    else edit.remove(MOOD_PIN);
+                    edit.apply();
+                });
+                View option = row(a, "Remember my mood",
+                        "Restore your mood when Waze starts. Pick another mood to change it.", remember, text, sub);
+                option.setPaddingRelative(dp(a, 44), dp(a, 8), dp(a, 20), dp(a, 8));
+                option.setVisibility(s.isChecked() ? View.VISIBLE : View.GONE);
+                s.setOnCheckedChangeListener((button, checked) -> {
+                    set(key, checked);
+                    option.setVisibility(checked ? View.VISIBLE : View.GONE);
+                });
+                body.addView(option);
+            }
             for (Value v : valuesOf(key)) body.addView(valueRow(a, v, night, text, sub));
         }
         TextView note = new TextView(a);
