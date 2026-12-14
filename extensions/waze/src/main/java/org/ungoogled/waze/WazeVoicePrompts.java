@@ -78,8 +78,25 @@ public final class WazeVoicePrompts {
         ProviderSpeech.init(context);
         app = context.getApplicationContext();
         catalog = loaded;
-        preferences = app.getSharedPreferences("waze_system_voice_prompts", Context.MODE_PRIVATE);
+        SharedPreferences prefs = app.getSharedPreferences("waze_system_voice_prompts", Context.MODE_PRIVATE);
+        migrateStartDrive(prefs, loaded.forRecording(null, "startdrive"));
+        preferences = prefs;
         WazePromptAudio.prune(app, preferences);
+    }
+
+    // Previously all ten recordings shared one preference and one audio file.
+    private static void migrateStartDrive(SharedPreferences prefs, WazePromptCatalog.Prompt original) {
+        if (prefs.getBoolean("split-start-drive", false)) return;
+        SharedPreferences.Editor edit = prefs.edit();
+        String phrase = customPhrase(prefs, original);
+        WazePromptAudio audio = WazePromptAudio.saved(app, prefs, original);
+        for (int i = 1; i <= 9; i++) {
+            String id = "startdrive" + i;
+            if (audio != null) audio.save(edit, id);
+            else if (!phrase.isEmpty()) edit.putString(id, phrase);
+            if (prefs.getBoolean(SYSTEM_MODE + original.id, false)) edit.putBoolean(SYSTEM_MODE + id, true);
+        }
+        edit.putBoolean("split-start-drive", true).apply();
     }
 
     private static boolean isEnabled() {
@@ -99,7 +116,7 @@ public final class WazeVoicePrompts {
             MAIN.post(() -> playChunk(clip, text, completion));
             return true;
         }
-        return ProviderSpeech.speak(prompt.speechText(customPhrase(prefs, prompt)), completion);
+        return speakPrompt(prefs, prompt, completion);
     }
 
     public static boolean speakRecorded(String path, String key, Object completion) {
@@ -108,7 +125,12 @@ public final class WazeVoicePrompts {
         WazePromptCatalog.Prompt prompt = catalog.forRecording(path, key);
         recordUse(prefs, prompt, path);
         if (!isEnabled() || prompt == null || WazePromptAudio.saved(app, prefs, prompt) != null) return false;
-        return ProviderSpeech.speak(prompt.speechText(customPhrase(prefs, prompt)), completion);
+        return speakPrompt(prefs, prompt, completion);
+    }
+
+    private static boolean speakPrompt(SharedPreferences prefs, WazePromptCatalog.Prompt prompt, Object completion) {
+        String wording = WazePromptPhrases.pick(WazePromptPhrases.load(prefs, prompt.id));
+        return ProviderSpeech.speak(prompt.speechText(wording), completion);
     }
 
     private static void recordUse(SharedPreferences prefs, WazePromptCatalog.Prompt prompt, String path) {
@@ -218,6 +240,11 @@ public final class WazeVoicePrompts {
     }
 
     static void originalPromptPath(WazePromptCatalog.Prompt prompt, Consumer<String> result) {
+        // A downloaded voice pack may say something different from the English MP3 label.
+        if (prompt.bundledAsset != null && prompt.bundledAsset.startsWith("res/sound/eng/")) {
+            result.accept(null);
+            return;
+        }
         String key = prompt.nativeKey();
         if (key == null) {
             result.accept(recentRecordings.get(prompt.id));
@@ -321,11 +348,13 @@ public final class WazeVoicePrompts {
             @Override public void beforeTextChanged(CharSequence text, int start, int count, int after) {}
             @Override public void onTextChanged(CharSequence text, int start, int before, int count) {}
             @Override public void afterTextChanged(Editable text) {
-                String query = text.toString().trim().toLowerCase(Locale.ROOT);
+                String query = text.toString().trim().toLowerCase(Locale.ROOT).replace('\u2019', '\'');
                 adapter.setNotifyOnChange(false);
                 adapter.clear();
                 for (WazePromptCatalog.Prompt prompt : prompts) {
-                    if (prompt.label.toLowerCase(Locale.ROOT).contains(query)) adapter.add(prompt);
+                    if (prompt.label.toLowerCase(Locale.ROOT).contains(query)
+                            || prompt.systemText.toLowerCase(Locale.ROOT).contains(query)
+                            || prompt.id.contains(query)) adapter.add(prompt);
                 }
                 adapter.notifyDataSetChanged();
             }
