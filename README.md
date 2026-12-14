@@ -1,20 +1,18 @@
-# 👋🧩 Morphe Patches template
+# CasketPizza Patches
 
-Template repository for Morphe Patches.
+Two independently selectable patches for Waze **5.27.0.1 (1030748)**. Start with the original APKM and apply either or both in one Morphe operation.
 
-## ❓ About
+## Use the system voice for navigation
 
-Patches for apps I like.
+Open **Settings → Voice & sound** and turn on **System text-to-speech**. Use **Edit announcements and sounds** to preview prompts and choose preset speech, custom text or audio files.
 
-<!-- TODO: Update this about section with a brief introduction/summary about this repo and what it offers. -->
+This is a modified version of the [Dutch project’s Waze patch](https://gitlab.com/johninnld/nl-morphe-patches). See [source revision and license](attribution/989f6e3dff1e). Do not enable a second system TTS patch alongside it.
 
-### How to use these patches
+## Override car icon
 
-Click the button below, or manually add this repo url to Morphe Manager: https://github.com/xyz-user/xyz-patches
+Open **Settings → Map display → Override car icon**. Choose a UV-mapped OBJ and its PNG texture, turn on **Use custom car**, and adjust **Car size (%)**. Export the model with Z up and the nose pointing toward +Y.
 
-<a href="https://morphe.software/add-source?github=xyz-user/xyz-patches">
-  <img src=".github/assets/add-to-morphe.svg" alt="Add to Morphe" height="48">
-</a>
+Build with `gradlew.bat :patches:buildAndroid` and load the `.mpp` from `patches/build/libs` in Morphe Manager.
 
 ## 🩹 Patches list
 
