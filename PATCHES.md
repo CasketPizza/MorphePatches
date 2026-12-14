@@ -1,6 +1,6 @@
 # Patches
 
-> Generated from `patches-list.json` — **v1.2.0** (`main`) · **173 patches** across **12 apps** · back to [README](README.md)
+> Generated from `patches-list.json` — **v1.3.0** (`main`) · **173 patches** across **12 apps** · back to [README](README.md)
 
 ---
 
@@ -241,7 +241,7 @@
 | Patch | Details |
 |---|---|
 | **Alert distances** | How early each alert is announced.<br><sub>Options: Police, Hazards, Crashes, +6 more</sub> |
-| **All moods** | Unlocks every mood, beta ones too. |
+| **All moods** | Unlocks all moods, including beta moods, and remembers your selection across launches. You can turn off Remember my mood in Customization. |
 | **Allow any Android Auto host** | Lets any Android Auto compatible host connect to Waze's car screens, including DriveDeck, Gearslip, MyCar, Flywheel, BetterAuto, AndroidAuto and AARE, whatever its package name or signing key. Google's Android Auto keeps working. |
 | **Allow high refresh rate** | Lets Waze select supported phone display modes up to an adjustable ceiling. Does not guarantee rendering FPS.<br><sub>Options: Refresh rate ceiling (Hz)</sub> |
 | **Auto zoom** | Keeps your auto-zoom choice after settings sync. Choose off, on or by speed.<br><sub>Options: Auto-zoom mode</sub> |
