@@ -1,3 +1,9 @@
+## [1.1.0](https://github.com/CasketPizza/MorphePatches/compare/v1.0.0...v1.1.0) (2026-12-14)
+
+### ✨ New Features
+
+* **waze:** randomize custom TTS phrases and match labels to English recordings ([f6fa664](https://github.com/CasketPizza/MorphePatches/commit/f6fa664b994aee25078989527565a30f3f52a1cc))
+
 ## 1.0.0 (2026-12-14)
 
 ### 🐛 Bug Fixes
