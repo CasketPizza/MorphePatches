@@ -1,6 +1,6 @@
 # Patches
 
-> Generated from `patches-list.json` — **v1.1.1** (`main`) · **173 patches** across **12 apps** · back to [README](README.md)
+> Generated from `patches-list.json` — **v1.2.0** (`main`) · **173 patches** across **12 apps** · back to [README](README.md)
 
 ---
 
@@ -252,7 +252,7 @@
 | **Car alerts as notifications** | Uses car notifications for supported Waze alerts. Availability depends on the car host. |
 | **Car reconnect grace period** | Defers Android Auto projection shutdown for brief disconnections. Leaves the phone background timeout unchanged.<br><sub>Options: Reconnect grace period (minutes)</sub> |
 | **Car traffic meter** | Enables the traffic meter on supported car navigation screens. |
-| **Change app name and icon** | Sets the launcher and app-switcher name, with a choice of launcher icon styles on light or dark backgrounds.<br><sub>Options: App name, Launcher icon</sub> |
+| **Change app name and icon** | Set the launcher and app-switcher name. Use a bundled icon or select your own square PNG.<br><sub>Options: App name, Launcher icon, Custom launcher PNG</sub> |
 | **Extra map info** | Separate switches for an always-visible compass and available toll prices.<br><sub>Options: Always show compass, Toll prices</sub> |
 | **Flock cameras** | Chime when a Flock camera is ahead, from OpenStreetMap. No map pins or routing. Off until switched on. |
 | **Full black** | True black dark mode for AMOLED screens.<br><sub>Options: Black night map</sub> |
