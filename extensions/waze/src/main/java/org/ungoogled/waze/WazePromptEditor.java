@@ -29,6 +29,9 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
 
@@ -44,7 +47,9 @@ public final class WazePromptEditor {
     private final WazePromptCatalog.Prompt prompt;
     private final WazePromptAudio savedAudio;
     private AlertDialog dialog;
-    private EditText input;
+    private LinearLayout phrasePanel;
+    private LinearLayout phraseRows;
+    private final List<EditText> inputs = new ArrayList<>();
     private RadioGroup modes;
     private TextView presetText;
     private Button chooseFile;
@@ -100,7 +105,7 @@ public final class WazePromptEditor {
 
         modes = new RadioGroup(theme);
         addMode(theme, PRESET, "TTS preset phrase");
-        addMode(theme, TEXT, "TTS custom phrase");
+        addMode(theme, TEXT, "TTS custom phrases");
         addMode(theme, AUDIO, "Audio file");
         content.addView(modes);
 
@@ -109,16 +114,29 @@ public final class WazePromptEditor {
         presetText.setPadding(padding / 2, padding / 4, padding / 2, padding / 2);
         content.addView(presetText);
 
-        input = new EditText(theme);
-        input.setHint("Replacement wording");
-        input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
-                | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
-        input.setFilters(new InputFilter[]{new InputFilter.LengthFilter(TextToSpeech.getMaxSpeechInputLength())});
+        phrasePanel = new LinearLayout(theme);
+        phrasePanel.setOrientation(LinearLayout.VERTICAL);
+        TextView help = new TextView(theme);
+        help.setText("One phrase is chosen at random each time, including in Preview.");
+        phrasePanel.addView(help);
+        phraseRows = new LinearLayout(theme);
+        phraseRows.setOrientation(LinearLayout.VERTICAL);
+        phrasePanel.addView(phraseRows);
         String savedText = WazeVoicePrompts.customPhrase(preferences, prompt);
-        input.setText(savedText);
-        input.setMaxLines(4);
-        input.setBackgroundTintList(controlTint(theme));
-        content.addView(input);
+        for (String text : WazePromptPhrases.load(preferences, prompt.id)) addPhrase(text);
+        if (inputs.isEmpty()) addPhrase("");
+        Button add = new Button(theme);
+        add.setText("+ Add phrase");
+        add.setAllCaps(false);
+        add.setBackgroundTintList(trackTint(theme));
+        add.setTextColor(controlTint(theme));
+        add.setOnClickListener(view -> {
+            stopPreview();
+            EditText field = addPhrase("");
+            field.post(field::requestFocus);
+        });
+        phrasePanel.addView(add);
+        content.addView(phrasePanel);
 
         fileName = new TextView(theme);
         content.addView(fileName);
@@ -157,6 +175,59 @@ public final class WazePromptEditor {
         dialog.show();
     }
 
+    private EditText addPhrase(String text) {
+        Context theme = phraseRows.getContext();
+        LinearLayout row = new LinearLayout(theme);
+        row.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        EditText input = new EditText(theme);
+        input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+                | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        input.setFilters(new InputFilter[]{new InputFilter.LengthFilter(TextToSpeech.getMaxSpeechInputLength())});
+        input.setText(text);
+        input.setMaxLines(4);
+        input.setBackgroundTintList(controlTint(theme));
+        inputs.add(input);
+        row.addView(input, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+        Button remove = new Button(theme);
+        remove.setText("−");
+        remove.setTextSize(22);
+        remove.setPadding(0, 0, 0, 0);
+        remove.setBackgroundTintList(trackTint(theme));
+        remove.setTextColor(controlTint(theme));
+        int size = Math.round(48 * theme.getResources().getDisplayMetrics().density);
+        row.addView(remove, size, size);
+        phraseRows.addView(row);
+        labelRow(inputs.size() - 1);
+        remove.setOnClickListener(view -> {
+            stopPreview();
+            int index = inputs.indexOf(input);
+            inputs.remove(index);
+            phraseRows.removeView(row);
+            if (inputs.isEmpty()) {
+                modes.check(PRESET);
+                addPhrase("");
+            } else {
+                for (int i = index; i < inputs.size(); i++) labelRow(i);
+            }
+        });
+        return input;
+    }
+
+    private void labelRow(int index) {
+        inputs.get(index).setHint("Phrase " + (index + 1));
+        LinearLayout row = (LinearLayout) phraseRows.getChildAt(index);
+        row.getChildAt(1).setContentDescription("Remove phrase " + (index + 1));
+    }
+
+    private List<String> wording() {
+        List<String> phrases = new ArrayList<>();
+        for (EditText field : inputs) {
+            String text = field.getText().toString().trim();
+            if (!text.isEmpty()) phrases.add(text);
+        }
+        return phrases;
+    }
+
     private void addMode(Context context, int id, String label) {
         RadioButton button = new RadioButton(context);
         button.setId(id);
@@ -169,7 +240,7 @@ public final class WazePromptEditor {
     private void refresh() {
         int mode = modes.getCheckedRadioButtonId();
         presetText.setVisibility(mode == PRESET ? View.VISIBLE : View.GONE);
-        input.setVisibility(mode == TEXT ? View.VISIBLE : View.GONE);
+        phrasePanel.setVisibility(mode == TEXT ? View.VISIBLE : View.GONE);
         chooseFile.setVisibility(mode == AUDIO ? View.VISIBLE : View.GONE);
         fileName.setVisibility(mode == AUDIO ? View.VISIBLE : View.GONE);
         chooseFile.setEnabled(!importing);
@@ -232,10 +303,10 @@ public final class WazePromptEditor {
 
     private void save(Runnable onSaved) {
         int mode = modes.getCheckedRadioButtonId();
-        String text = input.getText().toString().trim();
+        List<String> phrases = mode == TEXT ? wording() : Collections.emptyList();
         WazePromptAudio clip = audio();
-        if (mode == TEXT && text.isEmpty()) {
-            input.setError("Enter a phrase, or choose TTS preset phrase");
+        if (mode == TEXT && phrases.isEmpty()) {
+            inputs.get(0).setError("Enter a phrase, or choose TTS preset phrase");
             return;
         }
         if (mode == AUDIO && clip == null) {
@@ -244,8 +315,7 @@ public final class WazePromptEditor {
         }
         SharedPreferences.Editor edit = preferences.edit();
         WazeVoicePrompts.setSystemTts(edit, prompt, mode == PRESET);
-        if (mode == TEXT) edit.putString(prompt.id, text);
-        else edit.remove(prompt.id);
+        WazePromptPhrases.save(preferences, edit, prompt.id, phrases);
         if (mode == AUDIO) {
             clip.save(edit, prompt.id);
             pendingAudio = null;
@@ -288,9 +358,9 @@ public final class WazePromptEditor {
                 preview = clip.newPlayer();
                 startPreview();
             } else {
-                String text = mode == TEXT ? input.getText().toString().trim() : prompt.systemText;
+                String text = mode == TEXT ? WazePromptPhrases.pick(wording()) : prompt.systemText;
                 if (mode == AUDIO) tell("Choose an audio file first");
-                else if (mode == TEXT && text.isEmpty()) input.setError("Enter wording to preview");
+                else if (mode == TEXT && text.isEmpty()) inputs.get(0).setError("Enter wording to preview");
                 else playSpeech(text);
             }
         } catch (IOException | RuntimeException error) {

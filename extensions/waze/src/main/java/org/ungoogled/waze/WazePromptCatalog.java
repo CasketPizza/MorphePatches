@@ -18,7 +18,7 @@ final class WazePromptCatalog {
 
     static final class Prompt {
         final String id;
-        final String label;
+        String label;
         final String systemText;
         final Units units;
         String bundledAsset;
@@ -78,7 +78,7 @@ final class WazePromptCatalog {
         aliasText("In 1 mile", "1500");
         aliasText("In one kilometer", "1000meters");
         recorded("startdrive", "Start driving");
-        for (int i = 1; i <= 9; i++) alias("startdrive" + i, "startdrive");
+        for (int i = 1; i <= 9; i++) add("startdrive" + i, "Start driving " + i, "Start driving", Units.ANY);
         recorded("approachaccident", "Accident reported ahead");
         aliasText("Accident ahead", "approachaccident");
         recorded("approachhazard", "Hazard ahead");
@@ -132,7 +132,39 @@ final class WazePromptCatalog {
                 String label = stem.replace('_', ' ').replace('-', ' ');
                 prompt = add(id, "Sound: " + label, label, Units.ANY);
             }
-            if (prompt.bundledAsset == null) prompt.bundledAsset = folder + "/" + name;
+            if (prompt.bundledAsset == null) {
+                prompt.bundledAsset = folder + "/" + name;
+                if (folder.equals("res/sound/eng")) prompt.label = englishLabel(id, prompt.label);
+            }
+        }
+    }
+
+    // Waze 5.27.0.1 English recordings. Keep menu transcriptions separate from
+    // the system-voice presets and the keys Waze uses to match navigation text.
+    private static String englishLabel(String id, String fallback) {
+        switch (id) {
+            case "400": return "In a quarter of a mile";
+            case "1000meters": return "In one kilometer";
+            case "arrive": return "You have reached your destination";
+            case "exitleft": return "Exit left";
+            case "exitright": return "Exit right";
+            case "approachhazard": return "Hazard reported ahead";
+            case "approachredlightcam": return "Red light camera reported ahead";
+            case "approachspeedcam": return "Speed trap reported ahead";
+            case "approachtraffic": return "Heavy traffic reported ahead";
+            case "police": return "Police reported ahead";
+            case "startdrive": return "Let's get started. Drive safe. (StartDrive)";
+            case "startdrive1": return "All set. Let's go.";
+            case "startdrive2": return "We're all set. Let's go.";
+            case "startdrive3": return "Begin driving.";
+            case "startdrive4": return "Let's get started. Drive safe. (StartDrive4)";
+            case "startdrive5": return "All set. Let's hit the road.";
+            case "startdrive6": return "You ready? I am. Let's go.";
+            case "startdrive7": return "We're ready to roll. Drive safe.";
+            case "startdrive8": return "Have a pleasant drive.";
+            case "startdrive9": return "Okay, here we go.";
+            case "exit": case "ft": case "m": case "within": return fallback + " (silent MP3)";
+            default: return fallback;
         }
     }
 
