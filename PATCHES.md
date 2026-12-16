@@ -1,6 +1,6 @@
 # Patches
 
-> Generated from `patches-list.json` — **v1.3.0** (`main`) · **173 patches** across **12 apps** · back to [README](README.md)
+> Generated from `patches-list.json` — **v1.4.0** (`main`) · **173 patches** across **12 apps** · back to [README](README.md)
 
 ---
 
@@ -280,7 +280,7 @@
 | **Speed limit controls** | Keeps the speed limit visible and enables limit-drop warnings with an editable distance.<br><sub>Options: Always show speed limit, Limit-drop warnings, Limit-drop warning distance (m)</sub> |
 | **Speed limit sign** | One speed limit sign style in every country.<br><sub>Options: Sign style</sub> |
 | **Stay awake in the background** | Keeps Waze running without a route so its alerts keep reaching Maps. Uses more battery.<br><sub>Options: Minutes in the background</sub> |
-| **Use the system voice for navigation** | Adds a System text-to-speech switch in Settings → Voice &amp; sound. Use Edit announcements and sounds to compare the original with preset speech, custom text, or an audio file. Waze falls back to its original audio when system speech cannot be queued. |
+| **Use the system voice for navigation** | Adds System text-to-speech and Voice &amp; Announcements to Voice &amp; sound. Preview and randomize custom phrases or MP3/WAV files. Waze's own audio is the fallback. |
 | **YT Music Morphe in Waze** | Adds YT Music Morphe to Waze's built-in audio player. Show list displays supported Home recommendations and mixes, not your personal Library. Available shelves depend on the installed client.<br><sub>Options: Package names, Home shelf titles</sub> |
 
 ---

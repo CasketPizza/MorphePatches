@@ -1,3 +1,9 @@
+## [1.4.0](https://github.com/CasketPizza/MorphePatches/compare/v1.3.0...v1.4.0) (2026-12-16)
+
+### ✨ New Features
+
+* **waze:** add a full-screen voice editor, random audio choices and playback that survives rerouting ([e380b41](https://github.com/CasketPizza/MorphePatches/commit/e380b4163b5a6236da8417fbfb4f43de70033b88))
+
 ## [1.3.0](https://github.com/CasketPizza/MorphePatches/compare/v1.2.0...v1.3.0) (2026-12-14)
 
 ### ✨ New Features
