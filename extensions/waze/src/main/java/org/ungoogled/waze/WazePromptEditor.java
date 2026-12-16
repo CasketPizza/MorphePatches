@@ -3,12 +3,12 @@ package org.ungoogled.waze;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.app.Fragment;
+import android.content.ClipData;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.res.ColorStateList;
 import android.content.res.Configuration;
-import android.graphics.Typeface;
 import android.media.AudioAttributes;
 import android.media.MediaPlayer;
 import android.net.Uri;
@@ -17,242 +17,228 @@ import android.os.Looper;
 import android.speech.tts.TextToSpeech;
 import android.text.InputFilter;
 import android.text.InputType;
-import android.util.Log;
 import android.view.View;
-import android.view.WindowManager;
+import android.view.inputmethod.InputMethodManager;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
-import android.widget.RadioButton;
-import android.widget.RadioGroup;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 import java.io.IOException;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
 
-/** One announcement's edit dialog, with unsaved choices isolated until Save. */
+import static org.ungoogled.waze.WazeAnnouncementScreen.weightedHeight;
+import static org.ungoogled.waze.WazeAnnouncementScreen.weightedWidth;
+
+/** The detail page owns its drafts, imports and previews until Save or Back. */
 public final class WazePromptEditor {
-    private static final int PRESET = 1;
-    private static final int TEXT = 2;
-    private static final int AUDIO = 3;
-
-    private final Activity activity;
-    private final AlertDialog.Builder builder;
-    private final SharedPreferences preferences;
+    static final int ORIGINAL = 0, PRESET = 1, TEXT = 2, AUDIO = 3;
+    private static final String MODE = "mode:";
+    private final WazeAnnouncementScreen ui;
+    private final SharedPreferences prefs;
     private final WazePromptCatalog.Prompt prompt;
-    private final WazePromptAudio savedAudio;
-    private AlertDialog dialog;
-    private LinearLayout phrasePanel;
-    private LinearLayout phraseRows;
-    private final List<EditText> inputs = new ArrayList<>();
-    private RadioGroup modes;
-    private TextView presetText;
-    private Button chooseFile;
-    private TextView fileName;
-    private WazePromptAudio pendingAudio;
-    private MediaPlayer preview;
-    private TextToSpeech speechPreview;
-    private boolean speechPreviewReady;
-    private String pendingSpeech;
-    private volatile int previewGeneration;
+    private final List<EditText> phrases = new ArrayList<>();
+    private final List<WazePromptAudio> clips, imported = new ArrayList<>();
+    private final LinearLayout choices, panel, phraseRows;
+    private TextView save;
+    private int mode;
     private boolean importing;
+    private MediaPlayer preview;
+    private TextToSpeech speech;
+    private boolean ready;
+    private String pending;
+    private volatile int generation;
 
-    WazePromptEditor(Activity activity, int theme, SharedPreferences preferences, WazePromptCatalog.Prompt prompt) {
-        this.activity = activity;
-        this.builder = new AlertDialog.Builder(activity, theme);
-        this.preferences = preferences;
+    WazePromptEditor(WazeAnnouncementScreen ui, WazePromptCatalog.Prompt prompt) {
+        this.ui = ui;
+        this.prefs = ui.prefs;
         this.prompt = prompt;
-        savedAudio = WazePromptAudio.saved(activity, preferences, prompt);
+        clips = WazePromptAudio.load(ui.context, prefs, prompt.id);
+        mode = savedMode(prefs, prompt);
+        choices = ui.row();
+        panel = ui.column();
+        phraseRows = ui.column();
+        for (String phrase : WazePromptPhrases.load(prefs, prompt.id)) addPhrase(phrase);
+        if (phrases.isEmpty()) addPhrase("");
     }
 
-    static String savedModeLabel(Context context, SharedPreferences prefs, WazePromptCatalog.Prompt prompt) {
-        int mode = savedMode(WazePromptAudio.saved(context, prefs, prompt), WazeVoicePrompts.customPhrase(prefs, prompt));
-        if (mode == AUDIO) return "(file)";
-        if (mode == TEXT) return "(custom)";
-        return "(preset)";
+    static int savedMode(SharedPreferences prefs, WazePromptCatalog.Prompt prompt) {
+        if (prefs.contains(MODE + prompt.id)) return prefs.getInt(MODE + prompt.id, PRESET);
+        if (WazePromptAudio.configured(prefs, prompt.id)) return AUDIO;
+        if (!WazeVoicePrompts.customPhrase(prefs, prompt).isEmpty()) return TEXT;
+        if (prompt.effect && !WazeVoicePrompts.explicitPreset(prefs, prompt)) return ORIGINAL;
+        return PRESET;
     }
 
-    private static int savedMode(WazePromptAudio audio, String text) {
-        if (audio != null) return AUDIO;
-        return text.isEmpty() ? PRESET : TEXT;
+    static String summary(SharedPreferences prefs, WazePromptCatalog.Prompt prompt) {
+        switch (savedMode(prefs, prompt)) {
+            case ORIGINAL: return "Waze original";
+            case AUDIO:
+                int count = 1;
+                while (WazePromptAudio.configured(prefs, prompt.id + ":" + count)) count++;
+                return count > 1 ? count + " audio files · Random" : "Audio · " + prefs.getString("audio-name:" + prompt.id, "");
+            case TEXT:
+                List<String> phrases = WazePromptPhrases.load(prefs, prompt.id);
+                return phrases.size() > 1 ? phrases.size() + " phrases · Random" : "Custom · " + WazeVoicePrompts.customPhrase(prefs, prompt);
+            default: return "Preset · " + prompt.systemText;
+        }
     }
 
-    void show(Runnable onSaved) {
-        Context theme = builder.getContext();
-        LinearLayout content = new LinearLayout(theme);
-        content.setOrientation(LinearLayout.VERTICAL);
-        int padding = (int) (20 * theme.getResources().getDisplayMetrics().density);
-        content.setPadding(padding, 0, padding, 0);
+    LinearLayout content() {
+        LinearLayout body = ui.column();
+        body.addView(ui.header(prompt.group().title, () -> ui.closeEditor(false)));
+        ScrollView scroll = new ScrollView(ui.context);
+        LinearLayout card = ui.column();
+        card.setPadding(ui.dp(16), ui.dp(8), ui.dp(16), ui.dp(24));
+        card.addView(ui.text(prompt.label, 24, ui.ink, true));
+        LinearLayout controls = ui.row();
+        controls.addView(ui.action("▶  Waze original", this::playOriginal), weightedWidth());
+        controls.addView(ui.action("■  Stop", this::stopPreview), weightedWidth());
+        card.addView(controls);
+        card.addView(ui.section("Play during navigation"));
+        choices.setBackground(ui.round(ui.surface, 14));
+        card.addView(choices);
+        card.addView(panel);
+        scroll.addView(card);
+        body.addView(scroll, weightedHeight());
+        LinearLayout footer = ui.row();
+        footer.setPadding(ui.dp(12), ui.dp(8), ui.dp(12), ui.dp(8));
+        footer.setBackgroundColor(ui.surface);
+        footer.addView(ui.action("Cancel", () -> ui.closeEditor(false)), weightedWidth());
+        footer.addView(ui.action("▶  Preview", this::previewChoice), weightedWidth());
+        save = ui.action("Save", this::save);
+        save.setBackground(ui.round(ui.accent, 24));
+        save.setTextColor(ui.background);
+        footer.addView(save, weightedWidth());
+        body.addView(footer);
+        refresh();
+        return body;
+    }
 
-        Button original = new Button(theme);
-        original.setText("Play Waze original");
-        original.setAllCaps(false);
-        original.setBackgroundTintList(trackTint(theme));
-        original.setTextColor(controlTint(theme));
-        original.setOnClickListener(view -> playOriginal());
-        content.addView(original);
-
-        TextView heading = new TextView(theme);
-        heading.setText("Replacement");
-        heading.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-        heading.setPadding(0, padding, 0, padding / 4);
-        content.addView(heading);
-
-        modes = new RadioGroup(theme);
-        addMode(theme, PRESET, "TTS preset phrase");
-        addMode(theme, TEXT, "TTS custom phrases");
-        addMode(theme, AUDIO, "Audio file");
-        content.addView(modes);
-
-        presetText = new TextView(theme);
-        presetText.setText(prompt.systemText);
-        presetText.setPadding(padding / 2, padding / 4, padding / 2, padding / 2);
-        content.addView(presetText);
-
-        phrasePanel = new LinearLayout(theme);
-        phrasePanel.setOrientation(LinearLayout.VERTICAL);
-        TextView help = new TextView(theme);
-        help.setText("One phrase is chosen at random each time, including in Preview.");
-        phrasePanel.addView(help);
-        phraseRows = new LinearLayout(theme);
-        phraseRows.setOrientation(LinearLayout.VERTICAL);
-        phrasePanel.addView(phraseRows);
-        String savedText = WazeVoicePrompts.customPhrase(preferences, prompt);
-        for (String text : WazePromptPhrases.load(preferences, prompt.id)) addPhrase(text);
-        if (inputs.isEmpty()) addPhrase("");
-        Button add = new Button(theme);
-        add.setText("+ Add phrase");
-        add.setAllCaps(false);
-        add.setBackgroundTintList(trackTint(theme));
-        add.setTextColor(controlTint(theme));
-        add.setOnClickListener(view -> {
+    private void choice(int value, String title) {
+        TextView button = ui.action(title, () -> {
             stopPreview();
-            EditText field = addPhrase("");
-            field.post(field::requestFocus);
-        });
-        phrasePanel.addView(add);
-        content.addView(phrasePanel);
-
-        fileName = new TextView(theme);
-        content.addView(fileName);
-        chooseFile = new Button(theme);
-        chooseFile.setText("Choose MP3 or WAV");
-        chooseFile.setAllCaps(false);
-        chooseFile.setBackgroundTintList(trackTint(theme));
-        chooseFile.setTextColor(controlTint(theme));
-        chooseFile.setOnClickListener(view -> pickAudio());
-        content.addView(chooseFile);
-
-        ScrollView scroll = new ScrollView(theme);
-        scroll.addView(content);
-        dialog = builder.setTitle(prompt.label).setView(scroll)
-                .setPositiveButton("Save", null)
-                .setNeutralButton("Preview", null)
-                .setNegativeButton("Cancel", null)
-                .create();
-        dialog.setOnShowListener(window -> {
-            tintActions(dialog);
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> save(onSaved));
-            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> play());
-            modes.setOnCheckedChangeListener((group, checked) -> {
-                stopPreview();
-                refresh();
-            });
-            modes.check(savedMode(savedAudio, savedText));
+            mode = value;
             refresh();
         });
-        dialog.setOnDismissListener(window -> {
-            stopPreview();
-            if (speechPreview != null) speechPreview.shutdown();
-            discardPending();
-        });
-        dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
-        dialog.show();
-    }
-
-    private EditText addPhrase(String text) {
-        Context theme = phraseRows.getContext();
-        LinearLayout row = new LinearLayout(theme);
-        row.setGravity(android.view.Gravity.CENTER_VERTICAL);
-        EditText input = new EditText(theme);
-        input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
-                | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
-        input.setFilters(new InputFilter[]{new InputFilter.LengthFilter(TextToSpeech.getMaxSpeechInputLength())});
-        input.setText(text);
-        input.setMaxLines(4);
-        input.setBackgroundTintList(controlTint(theme));
-        inputs.add(input);
-        row.addView(input, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
-        Button remove = new Button(theme);
-        remove.setText("−");
-        remove.setTextSize(22);
-        remove.setPadding(0, 0, 0, 0);
-        remove.setBackgroundTintList(trackTint(theme));
-        remove.setTextColor(controlTint(theme));
-        int size = Math.round(48 * theme.getResources().getDisplayMetrics().density);
-        row.addView(remove, size, size);
-        phraseRows.addView(row);
-        labelRow(inputs.size() - 1);
-        remove.setOnClickListener(view -> {
-            stopPreview();
-            int index = inputs.indexOf(input);
-            inputs.remove(index);
-            phraseRows.removeView(row);
-            if (inputs.isEmpty()) {
-                modes.check(PRESET);
-                addPhrase("");
-            } else {
-                for (int i = index; i < inputs.size(); i++) labelRow(i);
-            }
-        });
-        return input;
-    }
-
-    private void labelRow(int index) {
-        inputs.get(index).setHint("Phrase " + (index + 1));
-        LinearLayout row = (LinearLayout) phraseRows.getChildAt(index);
-        row.getChildAt(1).setContentDescription("Remove phrase " + (index + 1));
-    }
-
-    private List<String> wording() {
-        List<String> phrases = new ArrayList<>();
-        for (EditText field : inputs) {
-            String text = field.getText().toString().trim();
-            if (!text.isEmpty()) phrases.add(text);
-        }
-        return phrases;
-    }
-
-    private void addMode(Context context, int id, String label) {
-        RadioButton button = new RadioButton(context);
-        button.setId(id);
-        button.setText(label);
-        button.setMinHeight((int) (44 * context.getResources().getDisplayMetrics().density));
-        button.setButtonTintList(controlTint(context));
-        modes.addView(button);
+        button.setSelected(mode == value);
+        if (mode == value) button.setBackground(ui.round(ui.selection, 14));
+        else button.setTextColor(ui.secondary);
+        choices.addView(button, weightedWidth());
     }
 
     private void refresh() {
-        int mode = modes.getCheckedRadioButtonId();
-        presetText.setVisibility(mode == PRESET ? View.VISIBLE : View.GONE);
-        phrasePanel.setVisibility(mode == TEXT ? View.VISIBLE : View.GONE);
-        chooseFile.setVisibility(mode == AUDIO ? View.VISIBLE : View.GONE);
-        fileName.setVisibility(mode == AUDIO ? View.VISIBLE : View.GONE);
-        chooseFile.setEnabled(!importing);
-        boolean hasChoice = mode != View.NO_ID && !importing;
-        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(hasChoice);
-        dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setEnabled(hasChoice);
-        WazePromptAudio clip = audio();
-        fileName.setText(importing ? "Importing audio…" : clip == null ? "No audio file chosen" : clip.name);
+        choices.removeAllViews();
+        if (prompt.effect) choice(ORIGINAL, "Original");
+        choice(PRESET, "Preset");
+        choice(TEXT, "Phrases");
+        choice(AUDIO, "Audio");
+        save.setEnabled(!importing);
+        save.setAlpha(importing ? 0.5f : 1);
+        panel.removeAllViews();
+        if (mode == ORIGINAL) {
+            panel.addView(ui.note("Play the original Waze sound."));
+        } else if (mode == PRESET) {
+            panel.addView(ui.section("Android text-to-speech"));
+            panel.addView(ui.text(prompt.systemText, 18, ui.ink, false));
+        } else {
+            panel.addView(ui.note("Waze picks one at random each time. Tap ▶ beside an item to hear it."));
+            if (mode == TEXT) {
+                panel.addView(phraseRows);
+                panel.addView(ui.action("+ Add phrase", () -> {
+                    EditText field = addPhrase("");
+                    field.post(() -> {
+                        field.requestFocus();
+                        ui.context.getSystemService(InputMethodManager.class).showSoftInput(field, 0);
+                    });
+                }));
+            } else {
+                for (WazePromptAudio clip : clips) {
+                    TextView label = ui.text(clip.name, 16, ui.ink, false);
+                    panel.addView(item(label, clip.name, () -> playClip(clip), () -> {
+                        stopPreview();
+                        clips.remove(clip);
+                        if (imported.remove(clip)) clip.file.delete();
+                        if (clips.isEmpty()) mode = prompt.effect ? ORIGINAL : PRESET;
+                        refresh();
+                    }));
+                }
+                if (importing) panel.addView(ui.note("Importing audio…"));
+                else panel.addView(ui.action("+ Add MP3 or WAV files", this::pickAudio));
+            }
+        }
     }
 
-    private WazePromptAudio audio() {
-        return pendingAudio != null ? pendingAudio : savedAudio;
+    private LinearLayout item(View value, String name, Runnable play, Runnable remove) {
+        LinearLayout row = ui.row();
+        row.setBackground(ui.round(ui.surface, 12));
+        row.setPaddingRelative(ui.dp(12), ui.dp(4), 0, ui.dp(4));
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+        params.bottomMargin = ui.dp(8);
+        row.setLayoutParams(params);
+        row.addView(value, weightedWidth());
+        TextView listen = ui.action("▶", play);
+        listen.setContentDescription("Preview " + name);
+        row.addView(listen);
+        TextView delete = ui.action("×", remove);
+        delete.setTextSize(24);
+        delete.setTextColor(ui.secondary);
+        delete.setContentDescription("Remove " + name);
+        row.addView(delete);
+        return row;
+    }
+
+    private EditText addPhrase(String phrase) {
+        EditText field = new EditText(ui.context);
+        field.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+                | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        field.setFilters(new InputFilter[]{new InputFilter.LengthFilter(TextToSpeech.getMaxSpeechInputLength())});
+        field.setText(phrase);
+        field.setTextColor(ui.ink);
+        field.setTextSize(16);
+        field.setMaxLines(5);
+        field.setBackgroundTintList(controlTint(ui.context));
+        phrases.add(field);
+        phraseRows.addView(item(field, "phrase", () -> {
+            String text = field.getText().toString().trim();
+            if (text.isEmpty()) field.setError("Enter wording to preview");
+            else playSpeech(text);
+        }, () -> {
+            stopPreview();
+            int index = phrases.indexOf(field);
+            phrases.remove(index);
+            phraseRows.removeViewAt(index);
+            if (phrases.isEmpty()) {
+                mode = prompt.effect ? ORIGINAL : PRESET;
+                addPhrase("");
+                refresh();
+            } else labelPhrases();
+        }));
+        labelPhrases();
+        return field;
+    }
+
+    private void labelPhrases() {
+        for (int i = 0; i < phrases.size(); i++) {
+            String name = "Phrase " + (i + 1);
+            phrases.get(i).setHint(name);
+            LinearLayout row = (LinearLayout) phraseRows.getChildAt(i);
+            row.getChildAt(1).setContentDescription("Preview " + name);
+            row.getChildAt(2).setContentDescription("Remove " + name);
+        }
+    }
+
+    private List<String> wording() {
+        List<String> result = new ArrayList<>();
+        for (EditText field : phrases) {
+            String text = field.getText().toString().trim();
+            if (!text.isEmpty()) result.add(text);
+        }
+        return result;
     }
 
     private void pickAudio() {
@@ -260,9 +246,9 @@ public final class WazePromptEditor {
         FilePicker picker = new FilePicker();
         picker.onResult = this::importAudio;
         try {
-            activity.getFragmentManager().beginTransaction().add(picker, "waze-prompt-audio-picker").commitNow();
+            ui.activity.getFragmentManager().beginTransaction().add(picker, "waze-prompt-audio-picker").commitNow();
             Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
-                    .setType("audio/*")
+                    .setType("audio/*").putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
                     .putExtra(Intent.EXTRA_MIME_TYPES,
                             new String[]{"audio/mpeg", "audio/mp3", "audio/wav", "audio/x-wav", "audio/wave"})
                     .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
@@ -273,150 +259,97 @@ public final class WazePromptEditor {
         }
     }
 
-    private void importAudio(Uri uri) {
-        if (uri == null || !dialog.isShowing()) return;
+    private void importAudio(List<Uri> uris) {
+        if (!ui.editing(this) || uris.isEmpty()) return;
         importing = true;
         refresh();
-        Context app = activity.getApplicationContext();
+        Context app = ui.activity.getApplicationContext();
         CompletableFuture.supplyAsync(() -> {
-            try {
-                return WazePromptAudio.importFile(app, uri);
-            } catch (IOException | RuntimeException error) {
-                Log.w("WazeVoicePrompts", "Could not import announcement audio");
-                return null;
+            List<WazePromptAudio> loaded = new ArrayList<>();
+            for (Uri uri : uris) {
+                try {
+                    loaded.add(WazePromptAudio.importFile(app, uri));
+                } catch (IOException | RuntimeException ignored) {}
             }
-        }).thenAccept(clip -> activity.runOnUiThread(() -> {
+            return loaded;
+        }).thenAccept(loaded -> ui.activity.runOnUiThread(() -> {
             importing = false;
-            if (!dialog.isShowing()) {
-                if (clip != null) clip.file.delete();
+            if (!ui.editing(this)) {
+                for (WazePromptAudio clip : loaded) clip.file.delete();
                 return;
             }
-            if (clip != null) {
-                discardPending();
-                pendingAudio = clip;
-            } else {
-                tell("Could not import this file. Choose a playable MP3 or WAV.");
-            }
+            imported.addAll(loaded);
+            clips.addAll(loaded);
+            if (loaded.size() != uris.size()) tell("Some files could not be imported. Choose playable MP3 or WAV files.");
             refresh();
         }));
     }
 
-    private void save(Runnable onSaved) {
-        int mode = modes.getCheckedRadioButtonId();
-        List<String> phrases = mode == TEXT ? wording() : Collections.emptyList();
-        WazePromptAudio clip = audio();
-        if (mode == TEXT && phrases.isEmpty()) {
-            inputs.get(0).setError("Enter a phrase, or choose TTS preset phrase");
+    private void save() {
+        List<String> words = wording();
+        if (mode == TEXT && words.isEmpty()) {
+            phrases.get(0).setError("Enter a phrase or choose Preset");
             return;
         }
-        if (mode == AUDIO && clip == null) {
+        if (mode == AUDIO && clips.isEmpty()) {
             tell("Choose an audio file first");
             return;
         }
-        SharedPreferences.Editor edit = preferences.edit();
+        SharedPreferences.Editor edit = prefs.edit().putInt(MODE + prompt.id, mode);
         WazeVoicePrompts.setSystemTts(edit, prompt, mode == PRESET);
-        WazePromptPhrases.save(preferences, edit, prompt.id, phrases);
-        if (mode == AUDIO) {
-            clip.save(edit, prompt.id);
-            pendingAudio = null;
-        } else {
-            WazePromptAudio.clear(edit, prompt.id);
-        }
+        // Switching modes shouldn't erase the other choices.
+        WazePromptPhrases.save(prefs, edit, prompt.id, words);
+        WazePromptAudio.save(prefs, edit, prompt.id, clips);
         edit.apply();
-        dialog.dismiss();
-        onSaved.run();
+        imported.clear();
+        ui.closeEditor(true);
+    }
+
+    private void previewChoice() {
+        if (mode == ORIGINAL) playOriginal();
+        else if (mode == AUDIO) {
+            if (clips.isEmpty()) tell("Choose an audio file first");
+            else playClip(WazePromptAudio.pick(clips));
+        } else {
+            String text = mode == TEXT ? WazePromptPhrases.pick(wording()) : prompt.systemText;
+            if (text.isEmpty()) phrases.get(0).setError("Enter wording to preview");
+            else playSpeech(text);
+        }
     }
 
     private void playOriginal() {
         stopPreview();
-        int generation = previewGeneration;
+        int token = generation;
         WazeVoicePrompts.originalPromptPath(prompt, path -> {
-            if (!dialog.isShowing() || generation != previewGeneration) return;
+            if (!ui.editing(this) || token != generation) return;
             try {
-                preview = WazePromptAudio.defaultPlayer(activity, path, prompt.bundledAsset);
-                if (preview != null) {
-                    startPreview();
-                } else {
-                    WazeVoicePrompts.previewNativeSpeech(prompt.systemText, () -> generation == previewGeneration, () -> {
-                        if (generation == previewGeneration && dialog.isShowing()) {
-                            tell("Waze voice preview is unavailable.");
-                        }
-                    });
-                }
+                preview = WazePromptAudio.defaultPlayer(ui.activity, path, prompt.bundledAsset);
+                if (preview != null) startPreview();
+                else WazeVoicePrompts.previewNativeSpeech(prompt.systemText, () -> token == generation, () -> {
+                    if (token == generation && ui.editing(this)) tell("Waze voice preview is unavailable.");
+                });
             } catch (IOException | RuntimeException error) {
                 previewFailed();
             }
         });
     }
 
-    private void play() {
+    private void playClip(WazePromptAudio clip) {
         stopPreview();
-        int mode = modes.getCheckedRadioButtonId();
-        WazePromptAudio clip = audio();
         try {
-            if (mode == AUDIO && clip != null) {
-                preview = clip.newPlayer();
-                startPreview();
-            } else {
-                String text = mode == TEXT ? WazePromptPhrases.pick(wording()) : prompt.systemText;
-                if (mode == AUDIO) tell("Choose an audio file first");
-                else if (mode == TEXT && text.isEmpty()) inputs.get(0).setError("Enter wording to preview");
-                else playSpeech(text);
-            }
+            preview = clip.newPlayer();
+            startPreview();
         } catch (IOException | RuntimeException error) {
             previewFailed();
         }
     }
 
-    /** Use an independent queue so comparing previews never stops navigation speech. */
-    private void playSpeech(String text) {
-        pendingSpeech = text;
-        if (speechPreviewReady) {
-            speakPendingPreview();
-        } else if (speechPreview == null) {
-            Handler main = new Handler(Looper.getMainLooper());
-            speechPreview = new TextToSpeech(activity.getApplicationContext(), status -> main.post(() -> {
-                if (!dialog.isShowing()) return;
-                if (status != TextToSpeech.SUCCESS) {
-                    speechPreviewFailed();
-                    return;
-                }
-                try {
-                    speechPreview.setAudioAttributes(new AudioAttributes.Builder()
-                            .setUsage(AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE)
-                            .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build());
-                    speechPreviewReady = true;
-                    speakPendingPreview();
-                } catch (RuntimeException error) {
-                    speechPreviewFailed();
-                }
-            }));
-        }
-    }
-
-    private void speechPreviewFailed() {
-        speechPreviewReady = false;
-        speechPreview.shutdown();
-        speechPreview = null;
-        if (pendingSpeech != null) tell("Android text-to-speech is unavailable");
-        pendingSpeech = null;
-    }
-
-    private void speakPendingPreview() {
-        String text = pendingSpeech;
-        pendingSpeech = null;
-        if (text != null && speechPreview.speak(text, TextToSpeech.QUEUE_FLUSH, null, "waze-editor-preview")
-                != TextToSpeech.SUCCESS) {
-            tell("Android text-to-speech is unavailable");
-        }
-    }
-
     private void startPreview() {
-        MediaPlayer player = preview;
-        WazePromptAudio.prepare(player, () -> {
-            if (preview == player) stopPreview();
+        MediaPlayer current = preview;
+        WazePromptAudio.prepare(current, () -> {
+            if (preview == current) stopPreview();
         }, () -> {
-            if (preview == player) previewFailed();
+            if (preview == current) previewFailed();
         });
     }
 
@@ -425,24 +358,56 @@ public final class WazePromptEditor {
         tell("Could not play this audio");
     }
 
-    private void stopPreview() {
-        previewGeneration++;
-        pendingSpeech = null;
-        if (speechPreviewReady) speechPreview.stop();
-        MediaPlayer player = preview;
-        preview = null;
-        if (player != null) player.release();
-    }
-
-    private void discardPending() {
-        if (pendingAudio != null) {
-            pendingAudio.file.delete();
-            pendingAudio = null;
+    private void playSpeech(String text) {
+        stopPreview();
+        pending = text;
+        if (ready) speakPending();
+        else if (speech == null) {
+            Handler main = new Handler(Looper.getMainLooper());
+            try {
+                speech = new TextToSpeech(ui.activity.getApplicationContext(), status -> main.post(() -> {
+                    if (!ui.editing(this)) return;
+                    if (status != TextToSpeech.SUCCESS) {
+                        speech.shutdown();
+                        speech = null;
+                        tell("Android text-to-speech is unavailable");
+                        return;
+                    }
+                    speech.setAudioAttributes(new AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build());
+                    ready = true;
+                    speakPending();
+                }));
+            } catch (RuntimeException error) {
+                previewFailed();
+            }
         }
     }
 
+    private void speakPending() {
+        String text = pending;
+        pending = null;
+        if (text != null && speech.speak(text, TextToSpeech.QUEUE_FLUSH, null, "waze-editor-preview")
+                != TextToSpeech.SUCCESS) tell("Android text-to-speech is unavailable");
+    }
+
+    private void stopPreview() {
+        generation++;
+        pending = null;
+        if (ready) speech.stop();
+        if (preview != null) preview.release();
+        preview = null;
+    }
+
+    void close() {
+        stopPreview();
+        if (speech != null) speech.shutdown();
+        for (WazePromptAudio clip : imported) clip.file.delete();
+    }
+
     private void tell(String message) {
-        Toast.makeText(activity, message, Toast.LENGTH_SHORT).show();
+        Toast.makeText(ui.activity, message, Toast.LENGTH_SHORT).show();
     }
 
     public static void tintActions(AlertDialog dialog) {
@@ -471,17 +436,27 @@ public final class WazePromptEditor {
                         night ? nightActive : dayActive, night ? nightIdle : dayIdle});
     }
 
-    /** The phone's Activity owns the picker result, independently of Waze's settings implementation. */
     public static final class FilePicker extends Fragment {
-        private Consumer<Uri> onResult;
+        private Consumer<List<Uri>> onResult;
 
         @Override public void onActivityResult(int requestCode, int resultCode, Intent data) {
             super.onActivityResult(requestCode, resultCode, data);
             if (requestCode != 1) return;
-            Consumer<Uri> result = onResult;
+            Consumer<List<Uri>> result = onResult;
             onResult = null;
             remove();
-            if (result != null && resultCode == Activity.RESULT_OK && data != null) result.accept(data.getData());
+            if (result == null || resultCode != Activity.RESULT_OK || data == null) return;
+            List<Uri> uris = new ArrayList<>();
+            ClipData selection = data.getClipData();
+            if (selection == null) {
+                if (data.getData() != null) uris.add(data.getData());
+            } else {
+                for (int i = 0; i < selection.getItemCount(); i++) {
+                    Uri uri = selection.getItemAt(i).getUri();
+                    if (uri != null && !uris.contains(uri)) uris.add(uri);
+                }
+            }
+            result.accept(uris);
         }
 
         private void remove() {

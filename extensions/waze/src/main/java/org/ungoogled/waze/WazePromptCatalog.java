@@ -15,6 +15,11 @@ final class WazePromptCatalog {
     private static final String APP_TEXT = "ttsapptext";
 
     enum Units { ANY, METRIC, IMPERIAL }
+    enum Group {
+        DIRECTIONS("Directions"), ALERTS("Road alerts"), TRIP("Trip messages"), EFFECTS("Sound effects");
+        final String title;
+        Group(String title) { this.title = title; }
+    }
 
     static final class Prompt {
         final String id;
@@ -22,6 +27,7 @@ final class WazePromptCatalog {
         final String systemText;
         final Units units;
         String bundledAsset;
+        boolean effect;
 
         Prompt(String id, String label, String systemText, Units units) {
             this.id = id;
@@ -36,6 +42,17 @@ final class WazePromptCatalog {
 
         String speechText(String customPhrase) {
             return customPhrase.isEmpty() ? systemText : customPhrase;
+        }
+
+        Group group() {
+            if (effect) return Group.EFFECTS;
+            if (id.startsWith("approach") || id.startsWith("police") || id.contains("camera")
+                    || id.contains("zone") || id.startsWith("lightsalert") || id.equals("cyclistsahead")) {
+                return Group.ALERTS;
+            }
+            if (id.equals("tickerpoints") || id.startsWith("startdrive") || id.equals("arrive")
+                    || bundledAsset == null) return Group.TRIP;
+            return Group.DIRECTIONS;
         }
 
         String nativeKey() {
@@ -90,6 +107,12 @@ final class WazePromptCatalog {
         byText.put("rerouting", add("tickerpoints", "Rerouting", "Rerouting", Units.ANY));
         alias("approachrealtimespeedcamera", "approachspeedcam");
         alias("approachrealtimeredlightcamera", "approachredlightcam");
+        alias("rerouting", "tickerpoints");
+        aliasText("Police reported ahead", "police");
+        aliasText("Hazard reported ahead", "approachhazard");
+        aliasText("You have reached your destination", "arrive");
+        aliasText("Exit left", "exitleft");
+        aliasText("Exit right", "exitright");
     }
 
     /** Index Waze's static text for playback matching. Text-table membership alone does not make a row visible. */
@@ -131,10 +154,14 @@ final class WazePromptCatalog {
             if (prompt == null) {
                 String label = stem.replace('_', ' ').replace('-', ' ');
                 prompt = add(id, "Sound: " + label, label, Units.ANY);
+                prompt.effect = true;
             }
             if (prompt.bundledAsset == null) {
                 prompt.bundledAsset = folder + "/" + name;
-                if (folder.equals("res/sound/eng")) prompt.label = englishLabel(id, prompt.label);
+                if (folder.equals("res/sound/eng")) {
+                    prompt.label = englishLabel(id, prompt.label);
+                    if (!prompt.effect) byText.putIfAbsent(textKey(prompt.label), prompt);
+                }
             }
         }
     }
@@ -176,6 +203,8 @@ final class WazePromptCatalog {
             if (prompt != null) return prompt;
         }
         if (path != null) {
+            int query = path.indexOf('?');
+            if (query >= 0) path = path.substring(0, query);
             int slash = Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\'));
             String name = path.substring(slash + 1);
             int dot = name.lastIndexOf('.');
@@ -224,9 +253,9 @@ final class WazePromptCatalog {
     }
 
     private static String textKey(String value) {
-        String text = value.trim().toLowerCase(Locale.ROOT);
+        String text = value.trim().toLowerCase(Locale.ROOT).replace('\u2019', '\'').replaceAll("\\s+", " ");
         int end = text.length();
-        while (end > 0 && ".!?".indexOf(text.charAt(end - 1)) >= 0) end--;
+        while (end > 0 && ".!?…".indexOf(text.charAt(end - 1)) >= 0) end--;
         return text.substring(0, end);
     }
 }

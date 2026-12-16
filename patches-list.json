@@ -1,6 +1,6 @@
 {
   "NOTE": "Do NOT manually edit this file. This file is automatically updated when semantic release (release.yml) runs. Manually editing this file can break your releases and break third party tools that use this file.",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "patches": [
     {
       "name": "120 refresh rate",
@@ -7012,7 +7012,7 @@
     },
     {
       "name": "Use the system voice for navigation",
-      "description": "Adds a System text-to-speech switch in Settings → Voice & sound. Use Edit announcements and sounds to compare the original with preset speech, custom text, or an audio file. Waze falls back to its original audio when system speech cannot be queued.",
+      "description": "Adds System text-to-speech and Voice & Announcements to Voice & sound. Preview and randomize custom phrases or MP3/WAV files. Waze's own audio is the fallback.",
       "default": false,
       "category": null,
       "compatiblePackages": [

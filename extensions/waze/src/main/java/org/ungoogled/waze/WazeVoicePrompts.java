@@ -1,42 +1,27 @@
 package org.ungoogled.waze;
 
 import android.app.Activity;
-import android.app.AlertDialog;
 import android.content.Context;
 import android.content.ContextWrapper;
 import android.content.SharedPreferences;
-import android.content.res.Configuration;
-import android.media.MediaPlayer;
 import android.os.Handler;
 import android.os.Looper;
-import android.text.Editable;
-import android.text.TextWatcher;
 import android.util.Log;
+import android.util.LruCache;
 import android.view.Gravity;
 import android.view.View;
-import android.view.ViewGroup;
-import android.view.WindowManager;
-import android.widget.ArrayAdapter;
-import android.widget.EditText;
 import android.widget.FrameLayout;
-import android.widget.LinearLayout;
-import android.widget.ListView;
 import android.widget.Switch;
-import android.widget.TextView;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
-import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
-import nl.johninnl.navigation.startup.ProviderSpeech;
 
 /** Runtime overrides for the Waze system voice patch. */
 public final class WazeVoicePrompts {
@@ -45,7 +30,8 @@ public final class WazeVoicePrompts {
     private static final String OBSERVED = "used-prompt:";
     private static volatile SharedPreferences preferences;
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
-    private static final Set<MediaPlayer> chunkAudio = new HashSet<>();
+    private static final LruCache<String, String> texts = new LruCache<>(512);
+    private static final LruCache<String, WazePromptCatalog.Prompt> recordings = new LruCache<>(256);
     private static final Map<String, String> recentRecordings = new ConcurrentHashMap<>();
     private static Context app;
     private static WazePromptCatalog catalog;
@@ -75,12 +61,12 @@ public final class WazeVoicePrompts {
         } catch (IOException error) {
             Log.w("WazeVoicePrompts", "Could not list Waze's bundled sound files", error);
         }
-        ProviderSpeech.init(context);
         app = context.getApplicationContext();
         catalog = loaded;
         SharedPreferences prefs = app.getSharedPreferences("waze_system_voice_prompts", Context.MODE_PRIVATE);
         migrateStartDrive(prefs, loaded.forRecording(null, "startdrive"));
         preferences = prefs;
+        if (isEnabled()) WazePlayback.init(app);
         WazePromptAudio.prune(app, preferences);
     }
 
@@ -89,48 +75,106 @@ public final class WazeVoicePrompts {
         if (prefs.getBoolean("split-start-drive", false)) return;
         SharedPreferences.Editor edit = prefs.edit();
         String phrase = customPhrase(prefs, original);
-        WazePromptAudio audio = WazePromptAudio.saved(app, prefs, original);
+        List<WazePromptAudio> audio = WazePromptAudio.load(app, prefs, original.id);
         for (int i = 1; i <= 9; i++) {
             String id = "startdrive" + i;
-            if (audio != null) audio.save(edit, id);
+            if (!audio.isEmpty()) WazePromptAudio.save(prefs, edit, id, audio);
             else if (!phrase.isEmpty()) edit.putString(id, phrase);
             if (prefs.getBoolean(SYSTEM_MODE + original.id, false)) edit.putBoolean(SYSTEM_MODE + id, true);
         }
         edit.putBoolean("split-start-drive", true).apply();
     }
 
-    private static boolean isEnabled() {
+    static boolean isEnabled() {
         SharedPreferences prefs = preferences;
         return prefs != null && prefs.getBoolean(ENABLED, false);
     }
 
-    public static boolean speakChunk(String text, Object completion) {
+    public static void rememberText(String key, String text) {
+        if (key != null && !key.isEmpty() && text != null && !text.trim().isEmpty()) texts.put(key, text);
+    }
+
+    // Waze plays downloaded free text later using opaque cache spans. Only retain known
+    // catalogue IDs across launches; never store free text, road names, URLs or file paths.
+    public static void rememberDownload(String key, String text) {
+        rememberText(key, text);
         SharedPreferences prefs = preferences;
-        if (prefs == null) return false;
+        if (prefs == null || key == null) return;
         WazePromptCatalog.Prompt prompt = catalog.forText(text);
-        recordUse(prefs, prompt, null);
-        if (!isEnabled()) return false;
-        if (prompt == null) return ProviderSpeech.speak(text, completion);
-        WazePromptAudio clip = WazePromptAudio.saved(app, prefs, prompt);
-        if (clip != null) {
-            MAIN.post(() -> playChunk(clip, text, completion));
-            return true;
+        String marker = cacheMarker(key);
+        if (prompt != null) prefs.edit().putString(marker, prompt.id).apply();
+        else if (prefs.contains(marker)) prefs.edit().remove(marker).apply();
+    }
+
+    private static String cacheMarker(String key) {
+        return "cached-prompt:" + java.util.UUID.nameUUIDFromBytes(key.getBytes(StandardCharsets.UTF_8));
+    }
+
+    public static void rememberFiles(String key, Iterable<String> paths) {
+        if (preferences == null || key == null || paths == null) return;
+        java.util.Iterator<String> files = paths.iterator();
+        if (!files.hasNext()) return;
+        String path = files.next();
+        // A single announcement split into several byte ranges must not be spoken once per range.
+        if (path == null || files.hasNext()) return;
+        String text = texts.get(key);
+        if (text != null) {
+            rememberText(path, text);
+            return;
         }
-        return speakPrompt(prefs, prompt, completion);
+        // A cache hit may predate installation, with no download callback in this process.
+        // Match only exact catalogue wording or identifiers. Unknown hashes stay with Waze.
+        WazePromptCatalog.Prompt known = catalog.forText(key);
+        if (known != null) rememberText(path, key);
+        else rememberRecording(path, preferences.getString(cacheMarker(key), key));
     }
 
-    public static boolean speakRecorded(String path, String key, Object completion) {
-        SharedPreferences prefs = preferences;
-        if (prefs == null) return false;
+    public static void rememberRecording(String path, String key) {
+        if (preferences == null || path == null || key == null) return;
         WazePromptCatalog.Prompt prompt = catalog.forRecording(path, key);
-        recordUse(prefs, prompt, path);
-        if (!isEnabled() || prompt == null || WazePromptAudio.saved(app, prefs, prompt) != null) return false;
-        return speakPrompt(prefs, prompt, completion);
+        if (prompt != null) recordings.put(path, prompt);
     }
 
-    private static boolean speakPrompt(SharedPreferences prefs, WazePromptCatalog.Prompt prompt, Object completion) {
-        String wording = WazePromptPhrases.pick(WazePromptPhrases.load(prefs, prompt.id));
-        return ProviderSpeech.speak(prompt.speechText(wording), completion);
+    public static boolean play(Object player, Object sound, Object continuation, String source, int volume) {
+        SharedPreferences prefs = preferences;
+        if (prefs == null || source == null) return false;
+        String text = texts.get(source);
+        WazePromptCatalog.Prompt prompt = text == null ? recordings.get(source) : catalog.forText(text);
+        if (prompt == null && text == null) prompt = catalog.forRecording(source, source);
+        recordUse(prefs, prompt, text == null ? source : null);
+        if (!isEnabled() || volume <= 0) return false;
+        if (prompt == null && text == null) {
+            if (source.endsWith(".exo")) fallbackNotice("Unrecognized cached speech");
+            return false;
+        }
+        WazePromptAudio clip = null;
+        String original = text;
+        String speech = text;
+        if (prompt != null) {
+            int mode = WazePromptEditor.savedMode(prefs, prompt);
+            if (mode == WazePromptEditor.ORIGINAL) return false;
+            if (original == null) original = prompt.effect ? "" : prompt.systemText;
+            if (mode == WazePromptEditor.AUDIO) {
+                clip = WazePromptAudio.pick(WazePromptAudio.load(app, prefs, prompt.id));
+                if (clip == null && original.isEmpty()) return false;
+                speech = original;
+            } else {
+                String phrase = mode == WazePromptEditor.TEXT
+                        ? WazePromptPhrases.pick(WazePromptPhrases.load(prefs, prompt.id)) : "";
+                speech = prompt.speechText(phrase);
+            }
+        }
+        boolean direction = prompt == null || prompt.group() == WazePromptCatalog.Group.DIRECTIONS;
+        WazePlayback.start(app, player, sound, continuation, direction, volume, clip, speech, original,
+                prompt == null ? "Navigation speech" : prompt.label);
+        return true;
+    }
+
+    static void fallbackNotice(String label) {
+        SharedPreferences prefs = preferences;
+        if (prefs != null && prefs.getBoolean("diagnostics", false)) {
+            prefs.edit().putString("last-fallback", label).apply();
+        }
     }
 
     private static void recordUse(SharedPreferences prefs, WazePromptCatalog.Prompt prompt, String path) {
@@ -142,60 +186,21 @@ public final class WazeVoicePrompts {
 
     private static boolean showUnbundledPrompt(WazePromptCatalog.Prompt prompt) {
         SharedPreferences prefs = preferences;
-        return prefs.getBoolean(OBSERVED + prompt.id, false)
-                || prefs.getBoolean(SYSTEM_MODE + prompt.id, false)
+        return prefs.getBoolean(OBSERVED + prompt.id, false) || customized(prefs, prompt);
+    }
+
+    private static boolean customized(SharedPreferences prefs, WazePromptCatalog.Prompt prompt) {
+        return prefs.getBoolean(SYSTEM_MODE + prompt.id, false)
                 || !customPhrase(prefs, prompt).isEmpty()
-                || WazePromptAudio.saved(app, prefs, prompt) != null;
-    }
-
-    /** Keep Waze in charge of volume, muting, playback order and completion for file-based sounds. */
-    public static String replaceRecording(String path, String key) {
-        if (!isEnabled() || path == null) return path;
-        WazePromptAudio clip = WazePromptAudio.saved(app, preferences, catalog.forRecording(path, key));
-        return clip == null ? path : clip.file.getAbsolutePath();
-    }
-
-    public static void stop() {
-        ProviderSpeech.stop();
-        MAIN.post(() -> {
-            for (MediaPlayer player : chunkAudio) player.release();
-            chunkAudio.clear();
-        });
-    }
-
-    private static void playChunk(WazePromptAudio clip, String text, Object completion) {
-        MediaPlayer player;
-        try {
-            player = clip.newPlayer();
-        } catch (IOException | RuntimeException error) {
-            fallback(text, completion);
-            return;
-        }
-        chunkAudio.add(player);
-        Runnable failed = () -> {
-            if (release(player)) fallback(text, completion);
-        };
-        try {
-            WazePromptAudio.prepare(player, () -> {
-                if (release(player)) ProviderSpeech.completePrompt(completion);
-            }, failed);
-        } catch (RuntimeException error) {
-            failed.run();
-        }
-    }
-
-    private static boolean release(MediaPlayer player) {
-        if (!chunkAudio.remove(player)) return false;
-        player.release();
-        return true;
-    }
-
-    private static void fallback(String text, Object completion) {
-        if (!ProviderSpeech.speak(text, completion)) ProviderSpeech.completePrompt(completion);
+                || WazePromptAudio.configured(prefs, prompt.id);
     }
 
     static String customPhrase(SharedPreferences prefs, WazePromptCatalog.Prompt prompt) {
         return prefs.getString(prompt.id, "");
+    }
+
+    static boolean explicitPreset(SharedPreferences prefs, WazePromptCatalog.Prompt prompt) {
+        return prefs.getBoolean(SYSTEM_MODE + prompt.id, false);
     }
 
     static void setSystemTts(SharedPreferences.Editor edit, WazePromptCatalog.Prompt prompt, boolean enabled) {
@@ -224,6 +229,8 @@ public final class WazeVoicePrompts {
         toggle.setOnCheckedChangeListener((button, enabled) -> {
             SharedPreferences prefs = preferences;
             if (prefs != null) prefs.edit().putBoolean(ENABLED, enabled).apply();
+            if (enabled) WazePlayback.init(app);
+            else WazePlayback.stop();
         });
     }
 
@@ -305,95 +312,10 @@ public final class WazeVoicePrompts {
     }
 
     private static void showEditor(Activity activity) {
-        boolean night = (activity.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
-                == Configuration.UI_MODE_NIGHT_YES;
-        int theme = night ? android.R.style.Theme_DeviceDefault_Dialog_Alert
-                : android.R.style.Theme_DeviceDefault_Light_Dialog_Alert;
-        AlertDialog.Builder builder = new AlertDialog.Builder(activity, theme);
-        Context context = builder.getContext();
-        LinearLayout content = new LinearLayout(context);
-        content.setOrientation(LinearLayout.VERTICAL);
-        TextView note = new TextView(context);
-        String availability = "Shows bundled sounds, prompts Waze has used, and your saved replacements.";
-        note.setText(isEnabled() ? availability
-                : availability + "\nSystem text-to-speech is off. Waze is using its own voice.");
-        int padding = (int) (16 * context.getResources().getDisplayMetrics().density);
-        note.setPadding(padding, padding, padding, 0);
-        content.addView(note);
-        EditText search = new EditText(context);
-        search.setHint("Search announcements and sounds");
-        search.setSingleLine(true);
-        search.setBackgroundTintList(WazePromptEditor.controlTint(context));
-        content.addView(search);
-
         WazePromptCatalog.Units units = usesImperialUnits() ? WazePromptCatalog.Units.IMPERIAL
                 : WazePromptCatalog.Units.METRIC;
         List<WazePromptCatalog.Prompt> prompts = new ArrayList<>(catalog.prompts(units, WazeVoicePrompts::showUnbundledPrompt));
         prompts.sort(Comparator.comparing(prompt -> prompt.label, String.CASE_INSENSITIVE_ORDER));
-        ListView list = new ListView(context);
-        SharedPreferences prefs = preferences;
-        ArrayAdapter<WazePromptCatalog.Prompt> adapter = new ArrayAdapter<>(
-                context, android.R.layout.simple_list_item_1, new ArrayList<>(prompts)) {
-            @Override public View getView(int position, View convertView, ViewGroup parent) {
-                PromptListRow row = convertView instanceof PromptListRow
-                        ? (PromptListRow) convertView : new PromptListRow(context);
-                WazePromptCatalog.Prompt prompt = getItem(position);
-                row.label.setText(prompt.label);
-                row.mode.setText(WazePromptEditor.savedModeLabel(context, prefs, prompt));
-                return row;
-            }
-        };
-        list.setAdapter(adapter);
-        list.setOnItemClickListener((parent, view, position, id) ->
-                new WazePromptEditor(activity, theme, prefs, adapter.getItem(position))
-                        .show(adapter::notifyDataSetChanged));
-        content.addView(list, new LinearLayout.LayoutParams(-1, 0, 1));
-        search.addTextChangedListener(new TextWatcher() {
-            @Override public void beforeTextChanged(CharSequence text, int start, int count, int after) {}
-            @Override public void onTextChanged(CharSequence text, int start, int before, int count) {}
-            @Override public void afterTextChanged(Editable text) {
-                String query = text.toString().trim().toLowerCase(Locale.ROOT).replace('\u2019', '\'');
-                adapter.setNotifyOnChange(false);
-                adapter.clear();
-                for (WazePromptCatalog.Prompt prompt : prompts) {
-                    if (prompt.label.toLowerCase(Locale.ROOT).contains(query)
-                            || prompt.systemText.toLowerCase(Locale.ROOT).contains(query)
-                            || prompt.id.contains(query)) adapter.add(prompt);
-                }
-                adapter.notifyDataSetChanged();
-            }
-        });
-        AlertDialog dialog = builder
-                .setTitle("Edit announcements and sounds")
-                .setView(content)
-                .setNegativeButton("Close", null)
-                .create();
-        dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
-        dialog.show();
-        WazePromptEditor.tintActions(dialog);
-    }
-
-    private static final class PromptListRow extends LinearLayout {
-        final TextView label;
-        final TextView mode;
-
-        PromptListRow(Context context) {
-            super(context);
-            float density = getResources().getDisplayMetrics().density;
-            int horizontal = (int) (16 * density);
-            int vertical = (int) (8 * density);
-            setGravity(Gravity.CENTER_VERTICAL);
-            setMinimumHeight((int) (48 * density));
-            setPaddingRelative(horizontal, vertical, horizontal, vertical);
-
-            label = new TextView(context);
-            label.setTextAppearance(android.R.style.TextAppearance_Material_Subhead);
-            addView(label, new LayoutParams(0, LayoutParams.WRAP_CONTENT, 1));
-
-            mode = new TextView(context);
-            mode.setTextAppearance(android.R.style.TextAppearance_Material_Small);
-            mode.setPaddingRelative((int) (12 * density), 0, 0, 0);
-            addView(mode, new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT));
-        }
+        new WazeAnnouncementScreen(activity, preferences, prompts).show();
     }
 }
