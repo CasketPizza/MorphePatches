@@ -73,7 +73,7 @@ internal fun BytecodePatchContext.addVoiceSettingsRow() {
     """)
 }
 
-private fun MutableClass.bind(name: String, registers: Int, instructions: String) {
+internal fun MutableClass.bind(name: String, registers: Int, instructions: String) {
     val stub = methods.single { it.name == name }
     methods.remove(stub)
     methods.add(MutableMethod(ImmutableMethod(
@@ -127,7 +127,7 @@ private fun voiceEditorRow(): ImmutableClassDef {
         :editor
         const-string v1, "waze_voice_editor"
         const-string v2, "WAZE_VOICE_EDITOR"
-        const-string v3, "Edit announcements and sounds"
+        const-string v3, "Voice & Announcements"
         :label
         invoke-static {v3}, Lcom/waze/ui/o/u;->k(Ljava/lang/String;)$UI_LABEL
         move-result-object v3

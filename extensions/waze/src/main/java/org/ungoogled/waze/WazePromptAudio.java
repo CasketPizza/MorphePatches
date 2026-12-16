@@ -15,9 +15,12 @@ import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 
 /** Imports chosen audio into Waze's private storage so it stays available offline. */
@@ -37,12 +40,30 @@ final class WazePromptAudio {
         this.name = name;
     }
 
-    static WazePromptAudio saved(Context context, SharedPreferences preferences, WazePromptCatalog.Prompt prompt) {
-        if (prompt == null) return null;
-        String id = preferences.getString(FILE_KEY + prompt.id, "");
-        if (id.isEmpty() || !id.matches("[a-f0-9-]{36}\\.[a-z0-9]{1,10}")) return null;
-        File file = new File(directory(context), id);
-        return file.isFile() ? new WazePromptAudio(file, preferences.getString(NAME_KEY + prompt.id, id)) : null;
+    // Slot zero is the original single-file preference. Missing files don't hide later slots.
+    private static String slot(String id, int index) {
+        return index == 0 ? id : id + ":" + index;
+    }
+
+    static boolean configured(SharedPreferences prefs, String id) {
+        return prefs.contains(FILE_KEY + id);
+    }
+
+    static List<WazePromptAudio> load(Context context, SharedPreferences prefs, String id) {
+        List<WazePromptAudio> clips = new ArrayList<>();
+        for (int i = 0; ; i++) {
+            String key = slot(id, i);
+            String filename = prefs.getString(FILE_KEY + key, null);
+            if (filename == null) break;
+            if (!filename.matches("[a-f0-9-]{36}\\.[a-z0-9]{1,10}")) continue;
+            File file = new File(directory(context), filename);
+            if (file.isFile()) clips.add(new WazePromptAudio(file, prefs.getString(NAME_KEY + key, filename)));
+        }
+        return clips;
+    }
+
+    static WazePromptAudio pick(List<WazePromptAudio> clips) {
+        return clips.isEmpty() ? null : clips.get(ThreadLocalRandom.current().nextInt(clips.size()));
     }
 
     static WazePromptAudio importFile(Context context, Uri uri) throws IOException {
@@ -97,13 +118,16 @@ final class WazePromptAudio {
         }
     }
 
-    void save(SharedPreferences.Editor editor, String promptId) {
-        editor.putString(FILE_KEY + promptId, file.getName());
-        editor.putString(NAME_KEY + promptId, name);
-    }
-
-    static void clear(SharedPreferences.Editor editor, String promptId) {
-        editor.remove(FILE_KEY + promptId).remove(NAME_KEY + promptId);
+    static void save(SharedPreferences prefs, SharedPreferences.Editor edit, String id, List<WazePromptAudio> clips) {
+        int i = 0;
+        for (WazePromptAudio clip : clips) {
+            String key = slot(id, i++);
+            edit.putString(FILE_KEY + key, clip.file.getName()).putString(NAME_KEY + key, clip.name);
+        }
+        while (prefs.contains(FILE_KEY + slot(id, i))) {
+            String key = slot(id, i++);
+            edit.remove(FILE_KEY + key).remove(NAME_KEY + key);
+        }
     }
 
     /** Old files are kept until restart, so an already queued playback can still open its file. */

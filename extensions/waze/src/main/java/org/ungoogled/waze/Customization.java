@@ -1024,7 +1024,7 @@ public final class Customization {
             Switch voice = new Switch(a);
             WazeVoicePrompts.bindVoiceSwitch(voice);
             body.addView(row(a, "System text-to-speech", null, voice, text, sub));
-            View editor = row(a, "Edit announcements and sounds", "Choose speech, recordings or custom audio", null, text, sub);
+            View editor = row(a, "Voice & Announcements", "Edit phrases and audio files", null, text, sub);
             WazeVoicePrompts.bindSettingsRow(editor);
             body.addView(editor);
         }
